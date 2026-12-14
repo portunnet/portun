@@ -1145,7 +1145,7 @@ once('flutter/lib/desktop/pages/file_manager_tab_page.dart', """        final id
         windowOnTop(windowId());
         tabController.add(TabInfo(""", """        final id = args['id'];
         // Portun: envío de archivos soltados sobre la sesión: la ventana sigue oculta
-        if (portunDropPendingFor(id as String?)) {
+        if (portunDropPendingFor(args['id']?.toString())) {
           portunDropHidden = true;
         } else {
           windowOnTop(windowId());

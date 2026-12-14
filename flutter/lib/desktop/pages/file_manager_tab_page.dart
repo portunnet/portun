@@ -74,7 +74,7 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
         final args = jsonDecode(call.arguments);
         final id = args['id'];
         // Portun: envío de archivos soltados sobre la sesión: la ventana sigue oculta
-        if (portunDropPendingFor(id as String?)) {
+        if (portunDropPendingFor(args['id']?.toString())) {
           portunDropHidden = true;
         } else {
           windowOnTop(windowId());
