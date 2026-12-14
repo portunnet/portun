@@ -1,0 +1,210 @@
+# Portun, fase 5: nombres de archivo del programa.
+# Lo ejecuta portun_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
+#
+# Lo que el usuario ve en Windows: portun.exe (antes se renombraba al instalar), libportun.dll (antes
+# librustdesk.dll), RuntimeBroker_portun.exe (modo privacidad) y los datos del archivo .exe.
+# El nombre de la librería se cambia en todas las plataformas (Android, macOS, iOS, Linux) para que sigan
+# cargándola cuando se compilen. Los nombres internos del código, los avisos de copyright y el controlador
+# de impresora (firmado por su autor: cambiar su nombre rompe la firma) no se tocan.
+
+def sub_all(path, pairs):
+    s = rd(path)
+    n = s
+    for old, new in pairs:
+        n = n.replace(old, new)
+    if n == s:
+        return print(f'  ya aplicado: {path}')
+    wr(path, n)
+    print(f'  cambiado: {path}')
+
+print('40. nombre de la librería: librustdesk -> libportun (todas las plataformas)')
+FASE5_LIB = ['Cargo.toml', 'build.py', 'examples/ipc.rs', 'src/main.rs', 'src/service.rs',
+             'flutter/build_fdroid.sh', 'flutter/lib/models/native_model.dart',
+             'flutter/windows/CMakeLists.txt', 'flutter/windows/runner/main.cpp',
+             'flutter/windows/runner/service_control.h', 'flutter/linux/CMakeLists.txt', 'flutter/linux/main.cc',
+             'flutter/macos/Runner.xcodeproj/project.pbxproj', 'flutter/ios/Runner.xcodeproj/project.pbxproj',
+             'libs/portable/src/bin_reader.rs', '.github/workflows/flutter-build.yml']
+for p in FASE5_LIB:
+    sub_all(p, [('librustdesk', 'libportun')])
+
+print('41. paquete y ejecutable: rustdesk -> portun')
+sub_all('Cargo.toml', [
+    ('name = "rustdesk"\n', 'name = "portun"\n'),
+    ('authors = ["rustdesk <info@rustdesk.com>"]', 'authors = ["Portun <contacto@portun.net>"]'),
+    ('description = "RustDesk Remote Desktop"', 'description = "Portun"'),
+    ('default-run = "rustdesk"', 'default-run = "portun"'),
+    ('name = "RustDesk"\nidentifier = "com.carriez.rustdesk"', 'name = "Portun"\nidentifier = "net.portun.portun"'),
+])
+# Cargo.lock: solo el nombre del paquete raíz (la versión y las dependencias no cambian).
+sub_all('Cargo.lock', [('[[package]]\nname = "rustdesk"\nversion = "1.5.5"', '[[package]]\nname = "portun"\nversion = "1.5.5"')])
+sub_all('flutter/windows/CMakeLists.txt', [('set(BINARY_NAME "rustdesk")', 'set(BINARY_NAME "portun")')])
+sub_all('flutter/windows/runner/Runner.rc', [('VALUE "InternalName", "rustdesk" "\\0"', 'VALUE "InternalName", "portun" "\\0"'),
+                                             ('VALUE "OriginalFilename", "rustdesk.exe" "\\0"', 'VALUE "OriginalFilename", "portun.exe" "\\0"')])
+# El empaquetador busca el ejecutable por su nombre.
+sub_all('libs/portable/src/main.rs', [('const APP_PREFIX: &str = "rustdesk";', 'const APP_PREFIX: &str = "portun";')])
+sub_all('.github/workflows/flutter-build.yml', [('-e rustdesk.exe', '-e portun.exe'), ('rustdesk/rustdesk.exe', 'rustdesk/portun.exe')])
+sub_all('build.py', [("flutter_build_dir_2}/rustdesk.exe", "flutter_build_dir_2}/portun.exe")])
+
+print('42. proceso del modo privacidad: RuntimeBroker_rustdesk.exe -> RuntimeBroker_portun.exe')
+for p in ('src/privacy_mode/win_topmost_window.rs', 'libs/portable/src/main.rs'):
+    sub_all(p, [('RuntimeBroker_rustdesk.exe', 'RuntimeBroker_portun.exe')])
+
+print('43. textos fijos que se ven: título de la ventana y nombre en la app de verificación en dos pasos')
+sub_all('flutter/lib/desktop/widgets/tabbar_widget.dart', [('''                            child: const Text(
+                              "RustDesk",''', '''                            child: const Text(
+                              "Portun",''')])
+# Solo cambia la etiqueta que muestra la app de autenticación; los códigos ya configurados siguen valiendo.
+sub_all('src/auth_2fa.rs', [('const ISSUER: &str = "RustDesk";', 'const ISSUER: &str = "Portun";')])
+
+print('44. sin el controlador de impresora de RustDesk: la compilación ya no lo descarga ni lo incluye')
+# El controlador «RustDesk v4 Printer Driver» y su DLL adaptadora no se distribuyen: la impresora de Portun usa el
+# controlador «Microsoft Print to PDF» de Windows (paso 45).
+s = rd('.github/workflows/flutter-build.yml')
+a = s.find('          # Download printer driver files and extract them to ./rustdesk\n')
+if a < 0:
+    print('  ya aplicado: .github/workflows/flutter-build.yml')
+else:
+    end_marker = '              Write-Host "Ingore the printer driver error."\n          }\n'
+    b = s.find(end_marker, a)
+    if b < 0: sys.exit('ERROR: flutter-build.yml: no se encuentra el final del bloque de la impresora. Revisar a mano.')
+    wr('.github/workflows/flutter-build.yml', s[:a] + s[b + len(end_marker):])
+    print('  cambiado: .github/workflows/flutter-build.yml')
+
+print('45. impresora remota de Portun: «Portun Printer» con el controlador «Microsoft Print to PDF» de Windows')
+# Equipo remoto: la impresora deja cada trabajo como PDF en %ProgramData%\Portun\printer; el servicio lo envía.
+# Equipo del técnico: el PDF se dibuja con Windows.Data.Pdf y se imprime con GDI en la impresora elegida.
+IMP = ASSETS.parent / 'impresora'   # marca/portun/impresora, junto a este script
+for src, dst in (('lib.rs', 'libs/remote_printer/src/lib.rs'), ('setup.rs', 'libs/remote_printer/src/setup/setup.rs'),
+                 ('printer_service.rs', 'src/server/printer_service.rs'), ('portun_pdf_print.rs', 'src/portun_pdf_print.rs')):
+    new = (IMP / src).read_text(encoding='utf-8')
+    if (root / dst).exists() and rd(dst) == new:
+        print(f'  ya aplicado: {dst}')
+    else:
+        wr(dst, new); print(f'  escrito: {dst}')
+once('src/lib.rs', 'pub mod platform;\n',
+     'pub mod platform;\n#[cfg(all(target_os = "windows", feature = "flutter"))]\nmod portun_pdf_print; // Portun: impresión remota en PDF\n',
+     'mod portun_pdf_print;')
+once('src/platform/windows.rs', '    log::info!("Sending data to printer: {}", &printer_name);\n',
+     """    // Portun: los trabajos de la impresora de Portun llegan en PDF.
+    #[cfg(feature = "flutter")]
+    if data.starts_with(b"%PDF") {
+        return crate::portun_pdf_print::print_pdf(&printer_name, &data);
+    }
+    log::info!("Sending data to printer: {}", &printer_name);
+""", 'crate::portun_pdf_print::print_pdf')
+once('src/flutter_ffi.rs', '''            let (success, msg) = match remote_printer::install_update_printer(&get_app_name()) {''',
+     '''            // Portun: con permiso de administrador si hace falta (crea la impresora y su puerto).
+            let (success, msg) = match crate::portun_pdf_print::install_printer_from_settings(&get_app_name()) {''',
+     'install_printer_from_settings')
+once('Cargo.toml', '    "Win32_UI_WindowsAndMessaging",\n] }\n',
+     '    "Win32_UI_WindowsAndMessaging",\n    # Portun: impresión remota en PDF (src/portun_pdf_print.rs)\n    "Data_Pdf", "Foundation", "Graphics_Imaging", "Storage_Streams", "Win32_Graphics_Gdi", "Win32_Storage_Xps",\n] }\n',
+     '"Data_Pdf"')
+
+print('46. chat: cuando el técnico cierra el chat, se cierra también en el equipo')
+# Señal nueva Misc.portun_chat_closed (101). Los equipos sin esta versión la ignoran.
+# Dentro de cada programa viaja como un texto de chat reservado (no se muestra nunca):
+# técnico Flutter -> send_chat -> red como portun_chat_closed -> equipo -> CM -> ChatModel.receive.
+once('libs/base/protos/message.proto', '    string portun_draw = 100;\n',
+     '    string portun_draw = 100;\n    // Portun: el técnico cerró el chat; el equipo cierra su ventana de chat.\n    bool portun_chat_closed = 101;\n',
+     'portun_chat_closed = 101')
+once('src/server/connection.rs', '''                    Some(misc::Union::ChatMessage(c)) => {
+                        self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
+                        self.chat_unanswered = true;
+                        self.update_auto_disconnect_timer();
+                    }
+''', '''                    Some(misc::Union::PortunChatClosed(_)) => {
+                        // Portun: texto reservado que el CM entiende como «cerrar el chat» (no se muestra).
+                        self.send_to_cm(ipc::Data::ChatMessage { text: "\\u{1}portun:chat-closed".to_owned() });
+                    }
+                    // Portun: nadie puede enviar el texto reservado como mensaje.
+                    Some(misc::Union::ChatMessage(c)) if !c.text.starts_with('\\u{1}') => {
+                        self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
+                        self.chat_unanswered = true;
+                        self.update_auto_disconnect_timer();
+                    }
+                    Some(misc::Union::ChatMessage(_)) => {}
+''', 'misc::Union::PortunChatClosed')
+once('src/ui_session_interface.rs', '''    pub fn send_chat(&self, text: String) {
+        let mut misc = Misc::new();
+''', '''    pub fn send_chat(&self, text: String) {
+        let mut misc = Misc::new();
+        // Portun: el texto reservado avisa al equipo de que el técnico cerró el chat.
+        if text == "\\u{1}portun:chat-closed" {
+            misc.set_portun_chat_closed(true);
+            let mut msg_out = Message::new();
+            msg_out.set_misc(misc);
+            self.send(Data::Message(msg_out));
+            return;
+        }
+''', 'set_portun_chat_closed')
+once('flutter/lib/models/chat_model.dart', '''  hideChatWindowOverlay() {
+    if (chatWindowOverlayEntry != null) {
+''', '''  hideChatWindowOverlay() {
+    if (chatWindowOverlayEntry != null) {
+      // Portun: avisa al equipo para que cierre también su ventana de chat.
+      if (isDesktop && !isConnManager && parent.target != null) {
+        bind.sessionSendChat(sessionId: sessionId, text: kPortunChatClosed);
+      }
+''', 'kPortunChatClosed);')
+once('flutter/lib/models/chat_model.dart', '''    if (text.isEmpty) return;
+    if (desktopType == DesktopType.cm) {
+      await showCmWindow();
+    }
+''', '''    if (text.isEmpty) return;
+    if (text == kPortunChatClosed) {
+      // Portun: el técnico cerró el chat: se cierra el panel y se minimiza la ventana.
+      if (desktopType == DesktopType.cm && _isShowCMSidePage && _currentKey.connId == id) {
+        await toggleCMSidePage();
+        await windowManager.minimize();
+      }
+      return;
+    }
+    if (desktopType == DesktopType.cm) {
+      await showCmWindow();
+    }
+''', 'if (text == kPortunChatClosed)')
+once('flutter/lib/models/chat_model.dart', "import 'model.dart';\n",
+     "import 'model.dart';\n\n/// Portun: texto reservado de chat = «el técnico cerró el chat» (no se muestra).\nconst kPortunChatClosed = '\\u0001portun:chat-closed';\n",
+     'const kPortunChatClosed')
+
+print('47. instalar encima de una versión anterior: se borran librustdesk.dll y RuntimeBroker_rustdesk.exe')
+# Desde la fase 5 se llaman libportun.dll y RuntimeBroker_portun.exe; los viejos quedarían sueltos en la carpeta.
+# copy_exe_cmd se usa al instalar y al actualizar, después de parar el servicio y cerrar el programa.
+once('src/platform/windows.rs', '''        "
+        {main_exe}
+        copy /Y \\"{ORIGIN_PROCESS_EXE}\\" \\"{path}\\\\{broker_exe}\\"
+        ",''', '''        "
+        {main_exe}
+        copy /Y \\"{ORIGIN_PROCESS_EXE}\\" \\"{path}\\\\{broker_exe}\\"
+        if exist \\"{path}\\\\librustdesk.dll\\" del /F /Q \\"{path}\\\\librustdesk.dll\\"
+        if exist \\"{path}\\\\RuntimeBroker_rustdesk.exe\\" del /F /Q \\"{path}\\\\RuntimeBroker_rustdesk.exe\\"
+        ",''', 'del /F /Q \\"{path}\\\\librustdesk.dll')
+
+print('48. despliegue masivo: el equipo se presenta con la clave de despliegue del instalador')
+# El script de la consola instala en silencio y guarda la clave con «portun.exe --option portun-deploy-key <clave>».
+# El latido la envía hasta que la consola confirma (portun_deploy_ok) que el equipo quedó en su empresa.
+once('src/hbbs_http/sync.rs', '                v["modified_at"] = json!(modified_at);\n',
+     '''                v["modified_at"] = json!(modified_at);
+                // Portun: clave del despliegue masivo (la consola asigna empresa, estrategia e instalador)
+                let deploy_key = Config::get_option("portun-deploy-key");
+                if !deploy_key.is_empty() {
+                    v["portun_deploy"] = json!(deploy_key);
+                }
+''', 'v["portun_deploy"]')
+once('src/hbbs_http/sync.rs', '''                        if rsp.remove("sysinfo").is_some() {
+                            info_uploaded.uploaded = false;''',
+     '''                        if rsp.remove("portun_deploy_ok").is_some() {
+                            Config::set_option("portun-deploy-key".to_owned(), "".to_owned());
+                        }
+                        if rsp.remove("sysinfo").is_some() {
+                            info_uploaded.uploaded = false;''', 'rsp.remove("portun_deploy_ok")')
+
+print('49. puente Rust-Flutter: la clase generada sigue llamándose Rustdesk (no cambia con el nombre del paquete)')
+# Sin --class-name el generador toma el nombre del paquete («portun») y el código Dart busca RustdeskImpl.
+for p in ('.github/workflows/bridge.yml', 'build.py', 'flutter/run.sh'):
+    s = rd(p)
+    if '--class-name Rustdesk' in s:
+        print(f'  ya aplicado: {p}'); continue
+    n = s.replace('flutter_rust_bridge_codegen --rust-input', 'flutter_rust_bridge_codegen --class-name Rustdesk --rust-input')
+    if n == s: sys.exit(f'ERROR: {p}: no se encuentra la llamada al generador. Revisar a mano.')
+    wr(p, n); print(f'  cambiado: {p}')

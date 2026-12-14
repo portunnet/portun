@@ -2,36 +2,55 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <!-- la consola pone aquí un valor nuevo en cada carga (estilos de la terminal) -->
   <meta name="csp-nonce" content="__CSP_NONCE__">
   <title>Portun · Cliente web</title>
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-6 4z"/></symbol>
+    <symbol id="i-call" viewBox="0 0 24 24"><path d="M6 3h3.5l2 5-2.5 1.8a11 11 0 0 0 5.2 5.2L16 12.5l5 2V18a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3M12.5 15H17"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><path d="M2 6h20v12H2zM6 10h1M10 10h1M14 10h1M18 10h1M7 14h10"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" class="fill"/></symbol>
+    <symbol id="i-shot" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.2"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" class="fill"/><circle cx="12" cy="12" r="1.3" class="fill"/><circle cx="19" cy="12" r="1.3" class="fill"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h6v16h-6M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  </svg>
   <header>
-    <svg class="logo" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><rect width="16" height="16" rx="3.5" fill="#0E1116"/><path d="M4 13.5V8a4 4 0 0 1 8 0v5.5" fill="none" stroke="#B8652A" stroke-width="2"/><circle cx="8" cy="9" r="1.75" fill="#B8652A"/></svg><strong>Portun</strong> <span class="muted">· cliente web</span>
-    <details id="about">
-      <summary>Acerca de</summary>
-      <div class="menu about">
-        <p><strong>Portun</strong> · cliente web</p>
-        <p class="muted">Tus llaves. Tus servidores. Tu control.</p>
-        <p><a href="https://portun.net" target="_blank" rel="noopener">Website</a> · <a href="https://portun.net/privacy" target="_blank" rel="noopener">Privacy Statement</a></p>
-        <p>This software is licensed under AGPL 3.0<br><a href="https://portun.net/source" target="_blank" rel="noopener">Source code is available here</a></p>
-        <p class="subtle">Copyright © Portun. Originally forked from RustDesk.</p>
-      </div>
-    </details>
-    <span id="peer" class="muted"></span>
-    <nav id="tools" hidden>
+    <div id="info">
+      <svg class="logo" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><rect width="16" height="16" rx="3.5" fill="#0E1116"/><path d="M4 13.5V8a4 4 0 0 1 8 0v5.5" fill="none" stroke="#B8652A" stroke-width="2"/><circle cx="8" cy="9" r="1.75" fill="#B8652A"/></svg><strong class="wide">Portun</strong> <span class="muted wide">· cliente web</span>
+      <details id="about" class="dd">
+        <summary class="ib" title="Acerca de" aria-label="Acerca de"><svg><use href="#i-info"/></svg></summary>
+        <div class="menu about">
+          <p><strong>Portun</strong> · cliente web</p>
+          <p class="muted">Tus llaves. Tus servidores. Tu control.</p>
+          <p><a href="https://portun.net" target="_blank" rel="noopener">Website</a> · <a href="https://portun.net/privacy" target="_blank" rel="noopener">Privacy Statement</a></p>
+          <p>This software is licensed under AGPL 3.0<br><a href="https://portun.net/source" target="_blank" rel="noopener">Source code is available here</a></p>
+          <p class="subtle">Copyright © Portun. Originally forked from RustDesk.</p>
+        </div>
+      </details>
+      <span id="peer"></span>
       <span id="lat" class="muted" title="Retardo de ida y vuelta"></span>
-      <label id="monwrap" hidden>Monitor <select id="monitor"></select></label>
-      <label>Imagen <select id="quality">
-        <option value="Best">Nítida</option>
-        <option value="Balanced" selected>Equilibrada</option>
-        <option value="Low">Rápida</option>
-      </select></label>
-      <details id="keys">
-        <summary>Teclas</summary>
+      <span id="recdot" class="recdot" role="status" hidden>● REC</span>
+    </div>
+    <nav id="tools" role="toolbar" aria-label="Herramientas de la sesión" hidden>
+      <button id="chatbtn" type="button" class="ib" title="Chat con el usuario" aria-label="Chat"><svg><use href="#i-chat"/></svg></button>
+      <button id="callbtn" type="button" class="ib" title="Llamada de voz con el usuario" aria-label="Llamada de voz" aria-pressed="false"><svg><use href="#i-call"/></svg></button>
+      <button id="filesbtn" type="button" class="ib" title="Archivos del equipo" aria-label="Archivos"><svg><use href="#i-files"/></svg></button>
+      <button id="termbtn" type="button" class="ib" title="Terminal: consola de comandos del equipo, con el usuario de su sesión, sin tomar la pantalla" aria-label="Terminal"><svg><use href="#i-term"/></svg></button>
+      <button id="kbd" type="button" class="ib" title="Mostrar el teclado (tabletas y celulares)" aria-label="Teclado en pantalla"><svg><use href="#i-kbd"/></svg></button>
+      <details id="keys" class="dd">
+        <summary class="ib" title="Combinaciones de teclas" aria-label="Teclas"><svg><use href="#i-keys"/></svg></summary>
         <div class="menu">
           <button type="button" data-k="win">Windows</button>
           <button type="button" data-k="alttab">Alt+Tab</button>
@@ -39,24 +58,31 @@
           <button type="button" data-k="taskmgr">Ctrl+Mayús+Esc (Administrador de tareas)</button>
           <button type="button" data-k="wind">Windows+D (Escritorio)</button>
           <button type="button" data-k="winl">Windows+L (Bloquear)</button>
+          <button type="button" id="cad">Ctrl+Alt+Supr</button>
         </div>
       </details>
-      <button id="filesbtn" type="button">Archivos</button>
-      <button id="termbtn" type="button" title="Consola de comandos del equipo, con el usuario de su sesión, sin tomar la pantalla">Terminal</button>
-      <button id="chatbtn" type="button">Chat</button>
-      <button id="kbd" type="button" title="Mostrar el teclado (tabletas y celulares)" aria-label="Teclado en pantalla">⌨</button>
-      <label title="Oír el sonido del equipo remoto"><input type="checkbox" id="sound"> Sonido</label>
-      <label title="El técnico solo mira: no envía ratón ni teclado"><input type="checkbox" id="viewonly"> Solo ver</label>
-      <label title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión"><input type="checkbox" id="block"> Bloquear usuario</label>
-      <label title="Al desconectarse, la sesión de Windows del equipo queda bloqueada"><input type="checkbox" id="lockend"> Bloquear al salir</label>
-      <label id="recwrap" title="Graba la pantalla del equipo y la guarda en la consola, en el registro de la sesión"><input type="checkbox" id="rec"> Grabar</label>
-      <span id="recdot" class="recdot" role="status" hidden>● Grabando</span>
-      <button id="cad" type="button">Ctrl+Alt+Supr</button>
-      <button id="typebtn" type="button" title="Teclea un texto en el equipo remoto, también en la pantalla de inicio de sesión de Windows">Escribir texto</button>
-      <button id="restart" type="button">Reiniciar equipo</button>
-      <button id="refresh" type="button">Refrescar imagen</button>
-      <button id="full" type="button">Pantalla completa</button>
-      <button id="hangup" type="button" class="danger">Desconectar</button>
+      <label class="ib" title="Oír el sonido del equipo remoto"><input type="checkbox" id="sound" class="sr"><svg><use href="#i-sound"/></svg><span class="sr">Sonido</span></label>
+      <label class="ib" title="Solo ver: no se envía ratón ni teclado"><input type="checkbox" id="viewonly" class="sr"><svg><use href="#i-eye"/></svg><span class="sr">Solo ver</span></label>
+      <label id="recwrap" class="ib rec" title="Grabar: guarda la pantalla del equipo en la consola, en el registro de la sesión"><input type="checkbox" id="rec" class="sr"><svg><use href="#i-rec"/></svg><span class="sr">Grabar</span></label>
+      <button id="shot" type="button" class="ib" title="Captura de pantalla (se descarga como imagen)" aria-label="Captura de pantalla"><svg><use href="#i-shot"/></svg></button>
+      <button id="full" type="button" class="ib" title="Pantalla completa" aria-label="Pantalla completa" aria-pressed="false"><svg><use href="#i-full"/></svg></button>
+      <details id="more" class="dd">
+        <summary class="ib txt" title="Más opciones"><svg aria-hidden="true"><use href="#i-menu"/></svg>Opciones</summary>
+        <div class="menu">
+          <label class="row">Imagen <select id="quality">
+            <option value="Best">Nítida</option>
+            <option value="Balanced" selected>Equilibrada</option>
+            <option value="Low">Rápida</option>
+          </select></label>
+          <label id="monwrap" class="row" hidden>Monitor <select id="monitor"></select></label>
+          <label class="row" title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión">Bloquear usuario <input type="checkbox" id="block"></label>
+          <label class="row" title="Al desconectarse, la sesión de Windows del equipo queda bloqueada">Bloquear al salir <input type="checkbox" id="lockend"></label>
+          <button id="typebtn" type="button" title="Teclea un texto en el equipo remoto, también en la pantalla de inicio de sesión de Windows">Escribir texto</button>
+          <button id="refresh" type="button">Refrescar imagen</button>
+          <button id="restart" type="button">Reiniciar equipo</button>
+        </div>
+      </details>
+      <button id="hangup" type="button" class="ib danger" title="Desconectar" aria-label="Desconectar"><svg><use href="#i-exit"/></svg></button>
     </nav>
   </header>
   <main>
@@ -85,6 +111,11 @@
     </aside>
     <input id="kbdin" aria-hidden="true" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false">
     <canvas id="screen" tabindex="0" hidden aria-label="Pantalla del equipo remoto"></canvas>
+    <div id="fsbar" role="toolbar" aria-label="Pantalla completa">
+      <button type="button" id="fskbd" class="ib txt"><svg aria-hidden="true"><use href="#i-kbd"/></svg>Teclado</button>
+      <button type="button" id="fsmenu" class="ib txt"><svg aria-hidden="true"><use href="#i-menu"/></svg>Opciones</button>
+      <button type="button" id="fsexit" class="ib txt"><svg aria-hidden="true"><use href="#i-full"/></svg>Salir</button>
+    </div>
     <div id="dropzone" hidden><p>⬆ Suelta para enviar al Escritorio del equipo remoto</p></div>
   </main>
   <dialog id="restartdlg" aria-labelledby="rh">

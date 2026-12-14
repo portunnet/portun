@@ -39,6 +39,8 @@ export interface SessionEvents {
   /** formato del sonido remoto y sus tramas (Opus) */
   audioFormat?(f: { sampleRate: number; channels: number }): void;
   audio?(data: Uint8Array): void;
+  /** llamada de voz: el equipo la aceptó (true) o la rechazó / colgó (false) */
+  voiceCall?(on: boolean): void;
 }
 
 /** Credencial reutilizable para abrir otra conexión al mismo equipo sin volver a pedir la contraseña:
@@ -67,6 +69,7 @@ export class Session {
   private stopped = false;
   private cred: Credential | null = null;
   private audioOn = false;
+  private calling = false;
 
   constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents,
     private kind: 'remote' | 'files' | 'terminal' = 'remote', private reuse: Credential | null = null) {}
@@ -215,7 +218,7 @@ export class Session {
       }
       else if (m.file_response || m.file_action) this.ev.file?.(m);
       else if (m.terminal_response) this.ev.terminal?.(m.terminal_response);
-      else if (m.audio_frame) { if (this.audioOn && m.audio_frame.data?.length) this.ev.audio?.(m.audio_frame.data); }
+      else if (m.audio_frame) { if ((this.audioOn || this.calling) && m.audio_frame.data?.length) this.ev.audio?.(m.audio_frame.data); }
       else if (m.clipboard) this.onClipboard([m.clipboard]);
       else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);
       else if (m.misc) {
@@ -223,6 +226,15 @@ export class Session {
         if (m.misc.chat_message?.text) this.ev.chat?.(m.misc.chat_message.text);
         if (m.misc.audio_format) this.ev.audioFormat?.({ sampleRate: m.misc.audio_format.sample_rate ?? 48000, channels: m.misc.audio_format.channels ?? 2 });
         if (m.misc.switch_display) { this.setDisplay(m.misc.switch_display); this.ev.display(m.misc.switch_display.display ?? 0); }
+      }
+      else if (m.voice_call_response) {
+        this.calling = !!m.voice_call_response.accepted;
+        if (this.calling) this.sendAudioOption();
+        this.ev.voiceCall?.(this.calling);
+      }
+      else if (m.voice_call_request) {
+        // el usuario del equipo colgó desde su ventana
+        if (!m.voice_call_request.is_connect && this.calling) { this.calling = false; this.sendAudioOption(); this.ev.voiceCall?.(false); }
       }
       else if (m.message_box) this.ev.error([m.message_box.title, m.message_box.text].filter(Boolean).join(': '));
     }
@@ -338,8 +350,22 @@ export class Session {
   /** Sonido del equipo remoto: apagado de inicio para no gastar ancho de banda. */
   setAudio(on: boolean) {
     this.audioOn = on;
-    this.ch?.send({ misc: { option: { disable_audio: on ? 'No' : 'Yes' } } });
+    this.sendAudioOption();
   }
+  // durante una llamada el sonido va siempre: por ese canal llega la voz del usuario
+  private sendAudioOption() {
+    this.ch?.send({ misc: { option: { disable_audio: this.audioOn || this.calling ? 'No' : 'Yes' } } });
+  }
+
+  /** Llamada de voz: pide al equipo que la acepte (true) o la cuelga (false). */
+  voiceCall(on: boolean) {
+    this.ch?.send({ voice_call_request: { req_timestamp: Date.now(), is_connect: on } });
+    if (!on && this.calling) { this.calling = false; this.sendAudioOption(); }
+  }
+  get inCall() { return this.calling; }
+  /** voz del técnico hacia el equipo: formato una vez y luego tramas Opus */
+  sendVoiceFormat(sampleRate: number, channels: number) { this.ch?.send({ misc: { audio_format: { sample_rate: sampleRate, channels } } }); }
+  sendVoice(data: Uint8Array) { if (this.calling) this.ch?.send({ audio_frame: { data } }); }
 
   get remotePlatform() { return this.platform; }
 

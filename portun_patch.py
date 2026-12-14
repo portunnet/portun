@@ -18,6 +18,11 @@ Qué cambia:
   6. README.md (Portun) y NOTICE (avisos legales, AGPL-3.0); quita la documentación de RustDesk.
   7-10. Fase 2 (portun_fase2.py): paleta de Portun, pantalla principal nueva (tarjeta con ID y
      contraseña, QR, cifrado, lema), icono de bandeja con estado y ejecutable de soporte rápido.
+  40-49. Fase 5 (portun_fase5.py): nombres de archivo del programa (portun.exe, libportun.dll,
+     RuntimeBroker_portun.exe) en todas las plataformas, impresora remota propia
+     («Portun Printer» con el controlador «Microsoft Print to PDF» de Windows), cierre del chat
+     desde el técnico, borrado de los archivos con el nombre anterior al actualizar, clave de
+     despliegue masivo en el latido y nombre fijo de la clase del puente Flutter-Rust.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -46,7 +51,15 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'flutter/lib/mobile/pages/settings_page.dart', 'flutter/windows/runner/Runner.rc', 'flutter/windows/runner/flutter_window.cpp',
            'flutter/windows/runner/resources/app_icon.ico', 'flutter/assets/icon.svg', 'res/icon.ico', 'res/tray-icon.ico',
            'res/icon.png', 'res/mac-icon.png', 'res/32x32.png', 'res/64x64.png', 'res/128x128.png', 'res/128x128@2x.png',
-           '.github/workflows/flutter-build.yml']
+           '.github/workflows/flutter-build.yml',
+           # fase 5 (nombres de archivo del programa)
+           'Cargo.lock', 'build.py', 'examples/ipc.rs', 'src/main.rs', 'src/service.rs', 'src/privacy_mode/win_topmost_window.rs',
+           'flutter/build_fdroid.sh', 'flutter/lib/models/native_model.dart', 'flutter/windows/CMakeLists.txt',
+           'flutter/windows/runner/main.cpp', 'flutter/windows/runner/service_control.h', 'flutter/linux/CMakeLists.txt',
+           'flutter/linux/main.cc', 'flutter/macos/Runner.xcodeproj/project.pbxproj', 'flutter/ios/Runner.xcodeproj/project.pbxproj',
+           'libs/portable/src/bin_reader.rs', 'flutter/lib/desktop/widgets/tabbar_widget.dart', 'src/auth_2fa.rs',
+           'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
+           'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -603,6 +616,8 @@ exec((Path(__file__).resolve().parent / 'portun_fase2.py').read_text(encoding='u
 exec((Path(__file__).resolve().parent / 'portun_fase3.py').read_text(encoding='utf-8'))
 # Fase 4 (copiloto de IA, siempre a través de la consola): en portun_fase4.py.
 exec((Path(__file__).resolve().parent / 'portun_fase4.py').read_text(encoding='utf-8'))
+# Fase 5 (nombres de archivo del programa: portun.exe, libportun.dll): en portun_fase5.py.
+exec((Path(__file__).resolve().parent / 'portun_fase5.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {

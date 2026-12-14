@@ -1,6 +1,7 @@
 import { Session, type Credential, type Endpoints } from './session';
 import { FileManager, type Entry, type Transfer } from './files';
 import { AudioPlayer } from './audio';
+import { VoiceSender } from './voice';
 import { Recorder, recPolicy, type RecPolicy } from './recorder';
 import { RemoteTerminal, allowNoncedStyles } from './terminal';
 
@@ -29,6 +30,7 @@ let session: Session | null = null;
 let restarting = false;
 let target: { ep: Endpoints; id: string } | null = null;
 const player = new AudioPlayer();
+const voice = new VoiceSender();
 
 // ───── grabación de la sesión ─────
 const recorder = new Recorder((m) => { toast(m); showRec(); });
@@ -73,6 +75,10 @@ function reset() {
   form.hidden = false;
   $('peer').textContent = '';
   if (document.fullscreenElement) void document.exitFullscreen();
+  document.body.classList.remove('full', 'menu');
+  $('full').setAttribute('aria-pressed', 'false');
+  endCall(false);
+  closeMenus();
 }
 
 // Reconexión: tras un corte (red, reinicio del equipo) se vuelve a entrar con la misma credencial.
@@ -115,7 +121,8 @@ function startSession(reuse: Credential | null) {
   const { ep, id } = target;
   closeFiles();
   session = new Session(ep, id, myName, {
-    status: (t) => setStatus(t),
+    // ya conectado, los avisos de la sesión no tapan la pantalla (salvo durante la reconexión)
+    status: (t) => { if (canvas.hidden || retryUntil) setStatus(t); },
     error: (t) => {
       diag('main', 'error', t);
       // durante la reconexión, un intento fallido (equipo aún apagado) solo programa otro
@@ -136,6 +143,8 @@ function startSession(reuse: Credential | null) {
       pwForm.hidden = true;
       canvas.hidden = false;
       tools.hidden = false;
+      setStatus('');
+      window.scrollTo(0, 0);   // por si el navegador movió la página al escribir la contraseña
       canvas.width = i.width; canvas.height = i.height;
       $('peer').textContent = `· ${i.hostname}${i.username ? ' (' + i.username + ')' : ' (sin usuario)'}`;
       const mon = $<HTMLSelectElement>('monitor');
@@ -167,6 +176,7 @@ function startSession(reuse: Credential | null) {
     chat: (t) => addChat(t, false),
     audioFormat: (f) => player.format(f),
     audio: (d) => player.push(d),
+    voiceCall: (on) => { if (on) void callAccepted(); else endCall(true); },
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => {
@@ -210,8 +220,18 @@ function addChat(text: string, mine: boolean) {
   chatLog.scrollTop = chatLog.scrollHeight;
   if (!mine && chatBox.hidden) { chatBox.hidden = false; toast('Nuevo mensaje del usuario del equipo.'); }
 }
-$('chatbtn').addEventListener('click', () => { chatBox.hidden = !chatBox.hidden; if (!chatBox.hidden) $<HTMLInputElement>('chatmsg').focus(); });
-$('chatclose').addEventListener('click', () => { chatBox.hidden = true; canvas.focus(); });
+// al cerrar el chat se avisa al equipo para que cierre también su ventana de chat
+function closeChat() {
+  if (chatBox.hidden) return;
+  chatBox.hidden = true;
+  session?.send({ misc: { portun_chat_closed: true } });
+}
+$('chatbtn').addEventListener('click', () => {
+  if (!chatBox.hidden) return closeChat();
+  chatBox.hidden = false;
+  $<HTMLInputElement>('chatmsg').focus();
+});
+$('chatclose').addEventListener('click', () => { closeChat(); canvas.focus(); });
 $<HTMLFormElement>('chatform').addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = $<HTMLInputElement>('chatmsg');
@@ -267,7 +287,117 @@ $('keys').addEventListener('click', (e) => {
   ($('keys') as HTMLDetailsElement).open = false;
   canvas.focus();
 });
-$('full').addEventListener('click', () => { void document.documentElement.requestFullscreen(); canvas.focus(); });
+// Pantalla completa: se oculta la barra y queda solo la pantalla remota. Si el navegador no la permite
+// (iPhone), se hace igual dentro de la página.
+// En pantalla completa la barra se oculta; el botón ⋯ de la esquina la muestra encima de la pantalla.
+function setMenu(open: boolean) { document.body.classList.toggle('menu', open); if (!open) closeMenus(); }
+canvas.addEventListener('pointerdown', () => { if (document.body.classList.contains('menu')) setMenu(false); closeMenus(); });
+// menús desplegables (Teclas, Más, Acerca de): uno abierto a la vez; se cierran al elegir o al tocar fuera
+const dds = [...document.querySelectorAll<HTMLDetailsElement>('details.dd')];
+function closeMenus(except?: HTMLDetailsElement) { for (const d of dds) if (d !== except) d.open = false; }
+for (const d of dds) d.addEventListener('toggle', () => { if (d.open) closeMenus(d); });
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const dd = t.closest('details.dd') as HTMLDetailsElement | null;
+  if (!dd) closeMenus();
+  else if (t.closest('.menu button')) dd.open = false;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dds.some((d) => d.open)) { closeMenus(); canvas.focus(); } });
+// altura de la barra, para colocar debajo los menús en celulares
+new ResizeObserver(() => document.documentElement.style.setProperty('--hh', `${document.querySelector('header')!.getBoundingClientRect().bottom + 4}px`))
+  .observe(document.querySelector('header')!);
+
+// ───── llamada de voz con el usuario del equipo ─────
+const callbtn = $<HTMLButtonElement>('callbtn');
+let callState: 'idle' | 'ringing' | 'on' = 'idle';
+let ringTimer: ReturnType<typeof setTimeout> | null = null;
+function showCall(st: typeof callState) {
+  callState = st;
+  callbtn.classList.toggle('ringing', st === 'ringing');
+  callbtn.setAttribute('aria-pressed', String(st === 'on'));
+  callbtn.title = st === 'on' ? 'Colgar la llamada' : st === 'ringing' ? 'Llamando… (toque para cancelar)' : 'Llamada de voz con el usuario';
+  if (ringTimer) { clearTimeout(ringTimer); ringTimer = null; }
+}
+function endCall(notice: boolean) {
+  const was = callState;
+  voice.stop();
+  showCall('idle');
+  if (!$<HTMLInputElement>('sound').checked) player.stop();
+  if (notice && was !== 'idle') toast(was === 'ringing' ? 'El usuario no aceptó la llamada.' : 'Llamada terminada.');
+}
+async function callAccepted() {
+  if (!session) return;
+  showCall('on');
+  toast('Llamada en curso. Toque el teléfono para colgar.');
+  if (!voice.ready) { toast('Su voz no se envía (sin micrófono en este navegador): solo oirá al usuario.'); return; }
+  try {
+    const s = session;
+    await voice.start((rate, ch) => s.sendVoiceFormat(rate, ch), (d) => s.sendVoice(d));
+    // si en 3 s no salió nada del micrófono, avisarlo en vez de quedarse en silencio
+    setTimeout(() => { if (callState === 'on' && voice.active && voice.sent === 0) toast('El micrófono no está enviando sonido. Cuelgue y vuelva a llamar.'); }, 3000);
+  } catch (e) {
+    toast('No se pudo usar el micrófono: ' + (e instanceof Error ? e.message : String(e)) + '. Solo oirá al usuario.');
+  }
+}
+callbtn.addEventListener('click', async () => {
+  if (!session) return;
+  if (callState !== 'idle') { const was = callState; session.voiceCall(false); endCall(false); toast(was === 'on' ? 'Llamada terminada.' : 'Llamada cancelada.'); canvas.focus(); return; }
+  player.unlock();   // el sonido solo puede empezar tras un toque
+  // el micrófono se prepara ya, dentro del toque (en iPhone el audio solo arranca con un gesto);
+  // si se niega el permiso, igual se puede oír al usuario
+  if (VoiceSender.supported()) {
+    try { await voice.prepare(); }
+    catch (e) { voice.stop(); toast('Sin micrófono: ' + (e instanceof Error ? e.message : String(e)) + '. Solo oirá al usuario.'); }
+  }
+  if (!session) { voice.stop(); return; }
+  session.voiceCall(true);
+  showCall('ringing');
+  toast('Llamando… el usuario del equipo debe aceptar.');
+  ringTimer = setTimeout(() => { if (callState === 'ringing') { session?.voiceCall(false); endCall(true); } }, 60_000);
+});
+
+// ───── captura de pantalla: la imagen actual del equipo, descargada como PNG ─────
+$('shot').addEventListener('click', () => {
+  if (canvas.hidden) return;
+  canvas.toBlob((b) => {
+    if (!b) { toast('No se pudo hacer la captura.'); return; }
+    const a = document.createElement('a');
+    const d = new Date(); const p2 = (n: number) => String(n).padStart(2, '0');
+    a.download = `portun-${target?.id ?? 'equipo'}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.png`;
+    a.href = URL.createObjectURL(b);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    toast('Captura descargada.');
+  }, 'image/png');
+});
+function setFull(on: boolean) {
+  document.body.classList.toggle('full', on);
+  $('full').setAttribute('aria-pressed', String(on));
+  setMenu(false);
+  const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const active = document.fullscreenElement ?? d.webkitFullscreenElement;
+  try {
+    if (on && !active) {
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else el.webkitRequestFullscreen?.();
+    } else if (!on && active) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else d.webkitExitFullscreen?.();
+    }
+  } catch { /* sin pantalla completa del navegador: queda la de la página */ }
+  canvas.focus();
+}
+$('full').addEventListener('click', () => setFull(!document.body.classList.contains('full')));
+$('fsexit').addEventListener('click', () => setFull(false));
+$('fsmenu').addEventListener('click', () => setMenu(!document.body.classList.contains('menu')));
+$('fskbd').addEventListener('click', () => $('kbd').click());
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(ev, () => {
+    const d = document as Document & { webkitFullscreenElement?: Element };
+    if (!(document.fullscreenElement ?? d.webkitFullscreenElement) && document.body.classList.contains('full')) setFull(false);
+  });
+}
 
 // ───── ratón ─────
 function rel(e: MouseEvent): [number, number] {

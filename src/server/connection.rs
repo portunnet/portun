@@ -4083,11 +4083,17 @@ impl Connection<'_> {
                             crate::whiteboard::portun_draw(self.inner.id, &d);
                         }
                     }
-                    Some(misc::Union::ChatMessage(c)) => {
+                    Some(misc::Union::PortunChatClosed(_)) => {
+                        // Portun: texto reservado que el CM entiende como «cerrar el chat» (no se muestra).
+                        self.send_to_cm(ipc::Data::ChatMessage { text: "\u{1}portun:chat-closed".to_owned() });
+                    }
+                    // Portun: nadie puede enviar el texto reservado como mensaje.
+                    Some(misc::Union::ChatMessage(c)) if !c.text.starts_with('\u{1}') => {
                         self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
                         self.chat_unanswered = true;
                         self.update_auto_disconnect_timer();
                     }
+                    Some(misc::Union::ChatMessage(_)) => {}
                     Some(misc::Union::Option(o)) => {
                         if self.authed_conn_type() == Some(AuthConnType::Remote) {
                             self.update_options(&o).await;

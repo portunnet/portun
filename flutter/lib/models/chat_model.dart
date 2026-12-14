@@ -23,6 +23,9 @@ import '../desktop/pages/server_page.dart' show checkClickTime;
 import '../main.dart';
 import 'model.dart';
 
+/// Portun: texto reservado de chat = «el técnico cerró el chat» (no se muestra).
+const kPortunChatClosed = '\u0001portun:chat-closed';
+
 class MessageKey {
   final String peerId;
   final int connId;
@@ -252,6 +255,10 @@ class ChatModel with ChangeNotifier {
 
   hideChatWindowOverlay() {
     if (chatWindowOverlayEntry != null) {
+      // Portun: avisa al equipo para que cierre también su ventana de chat.
+      if (isDesktop && !isConnManager && parent.target != null) {
+        bind.sessionSendChat(sessionId: sessionId, text: kPortunChatClosed);
+      }
       _blockableOverlayState.setMiddleBlocked(false);
       chatWindowOverlayEntry!.remove();
       chatWindowOverlayEntry = null;
@@ -387,6 +394,14 @@ class ChatModel with ChangeNotifier {
       return;
     }
     if (text.isEmpty) return;
+    if (text == kPortunChatClosed) {
+      // Portun: el técnico cerró el chat: se cierra el panel y se minimiza la ventana.
+      if (desktopType == DesktopType.cm && _isShowCMSidePage && _currentKey.connId == id) {
+        await toggleCMSidePage();
+        await windowManager.minimize();
+      }
+      return;
+    }
     if (desktopType == DesktopType.cm) {
       await showCmWindow();
     }

@@ -3,6 +3,8 @@ mod audio_resampler;
 mod keyboard;
 /// cbindgen:ignore
 pub mod platform;
+#[cfg(all(target_os = "windows", feature = "flutter"))]
+mod portun_pdf_print; // Portun: impresión remota en PDF
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use platform::{
     clip_cursor, get_cursor, get_cursor_data, get_cursor_pos, get_focused_display,

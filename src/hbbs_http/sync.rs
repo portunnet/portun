@@ -268,6 +268,11 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
+                // Portun: clave del despliegue masivo (la consola asigna empresa, estrategia e instalador)
+                let deploy_key = Config::get_option("portun-deploy-key");
+                if !deploy_key.is_empty() {
+                    v["portun_deploy"] = json!(deploy_key);
+                }
                 // Portun: lo que este programa sabe hacer si la consola lo pide
                 #[cfg(windows)]
                 let portun_monitor = crate::platform::is_installed();
@@ -286,6 +291,9 @@ async fn start_hbbs_sync_async() {
                 }
                 if let Ok(s) = response {
                     if let Ok(mut rsp) = serde_json::from_str::<HashMap::<&str, Value>>(&s) {
+                        if rsp.remove("portun_deploy_ok").is_some() {
+                            Config::set_option("portun-deploy-key".to_owned(), "".to_owned());
+                        }
                         if rsp.remove("sysinfo").is_some() {
                             info_uploaded.uploaded = false;
                             config::Status::set("sysinfo_hash", "".to_owned());

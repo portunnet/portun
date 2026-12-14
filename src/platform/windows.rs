@@ -1529,6 +1529,8 @@ pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> 
         "
         {main_exe}
         copy /Y \"{ORIGIN_PROCESS_EXE}\" \"{path}\\{broker_exe}\"
+        if exist \"{path}\\librustdesk.dll\" del /F /Q \"{path}\\librustdesk.dll\"
+        if exist \"{path}\\RuntimeBroker_rustdesk.exe\" del /F /Q \"{path}\\RuntimeBroker_rustdesk.exe\"
         ",
         ORIGIN_PROCESS_EXE = win_topmost_window::ORIGIN_PROCESS_EXE,
         broker_exe = win_topmost_window::INJECTED_PROCESS_EXE,
@@ -4784,6 +4786,11 @@ pub fn send_raw_data_to_printer(printer_name: Option<String>, data: Vec<u8>) -> 
         return Err(anyhow!("Failed to get printer name"));
     }
 
+    // Portun: los trabajos de la impresora de Portun llegan en PDF.
+    #[cfg(feature = "flutter")]
+    if data.starts_with(b"%PDF") {
+        return crate::portun_pdf_print::print_pdf(&printer_name, &data);
+    }
     log::info!("Sending data to printer: {}", &printer_name);
     let printer_name = wide_string(&printer_name);
     unsafe {

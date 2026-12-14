@@ -5,7 +5,6 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; background: var(--surface); border-bottom: 1px solid var(--line); }
-header nav { margin-left: auto; display: flex; gap: .4rem; }
 .muted { color: var(--muted); }
 main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: .5rem; }
 form { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; width: min(380px, 100%); display: grid; gap: .75rem; }
@@ -23,16 +22,9 @@ details label { margin-top: .5rem; }
 canvas { max-width: 100%; max-height: 100%; min-height: 0; flex: 1 1 auto; object-fit: contain; background: #000; cursor: default; }
 .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; padding: .5rem .9rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
-header nav { align-items: center; flex-wrap: wrap; }
-header nav label { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); }
 header select { background: var(--bg); color: var(--text); border: 1px solid #3a4b5e; border-radius: 6px; padding: .25rem .4rem; font: inherit; }
 header select:focus-visible, header input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 header input[type=checkbox] { accent-color: var(--accent); }
-#keys { position: relative; }
-#keys summary { border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; color: var(--text); list-style: none; }
-#keys .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: grid; gap: 2px; min-width: 16rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; }
-#keys .menu button { text-align: left; border: 0; }
-#keys .menu button:hover { background: var(--line); }
 #lat { font-variant-numeric: tabular-nums; min-width: 3.5rem; text-align: right; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .small { font-size: .85rem; }
@@ -91,8 +83,6 @@ dialog#termdlg #tinfo { flex: 1; margin: 0 .8rem; color: var(--muted); }
 
 /* Portun: isotipo y «Acerca de» */
 header .logo { flex: none; border-radius: 4px; }
-#about { position: relative; }
-#about .menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 #about .about { width: 300px; padding: .75rem; line-height: 1.45; }
 #about .about p { margin: 0 0 .5rem; }
 #about a { color: var(--accent); }
@@ -102,3 +92,82 @@ header .logo { flex: none; border-radius: 4px; }
 #dropzone { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(14 17 22 / 0.6); }
 #dropzone[hidden] { display: none; }
 #dropzone p { pointer-events: none; margin: 0; padding: 14px 22px; border: 2px solid var(--accent); border-radius: 12px; background: #161b22; color: #f4f1ea; font-size: 15px; }
+
+/* barra de herramientas: íconos compactos; en celulares baja a una segunda fila */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+header { flex-wrap: wrap; row-gap: .25rem; padding: .3rem .5rem; }
+#info { display: flex; align-items: center; gap: .45rem; min-width: 0; flex: 1 1 14rem; }
+#peer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#lat { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .85rem; }
+nav#tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; margin-left: auto; }
+.ib { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; margin: 0;
+  background: transparent; color: var(--text); border: 0; border-radius: 8px; cursor: pointer; position: relative; list-style: none; }
+.ib::-webkit-details-marker { display: none; }
+.ib svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ib svg .fill, .sprite .fill { fill: currentColor; stroke: none; }
+.ib:hover { background: var(--line); }
+.ib:focus-visible, .ib:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.ib:has(input:checked), .ib[aria-pressed="true"], details[open] > summary.ib { background: rgb(200 116 58 / .22); color: #F0A06A; }
+label.ib.rec:has(input:checked) { background: rgb(239 83 80 / .2); color: #ff8a80; }
+label.ib:has(input:disabled) { cursor: default; }
+.ib.danger { color: #ff8a80; }
+.ib.danger:hover { background: rgb(239 83 80 / .2); }
+#callbtn.ringing { animation: ring 1s ease-in-out infinite; color: #F0A06A; }
+#callbtn[aria-pressed="true"] { background: #14B8A6; color: #0E1116; }
+@keyframes ring { 50% { background: rgb(200 116 58 / .3); } }
+@media (prefers-reduced-motion: reduce) { #callbtn.ringing { animation: none; background: rgb(200 116 58 / .3); } }
+.dd { position: relative; }
+.dd > .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 47; display: grid; gap: 2px; min-width: 15rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+#about > .menu { left: 0; right: auto; display: block; }
+.dd > .menu > button { text-align: left; background: transparent; color: var(--text); border: 0; font-weight: 500; padding: .45rem .6rem; }
+.dd > .menu > button:hover { background: var(--line); }
+.dd > .menu > label.row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .35rem .6rem; color: var(--text); }
+.recdot { font-size: .8rem; }
+
+/* pantalla completa (también en iPhone, que no la permite de verdad): solo la pantalla remota y tres botones */
+#fsbar { display: none; position: fixed; top: .4rem; right: .4rem; z-index: 40; gap: .3rem; }
+#fsbar .ib { background: rgb(22 27 34 / .8); border: 1px solid var(--line); }
+body.full main { padding: 0; }
+body.full:not(.menu) header { display: none; }
+body.full.menu header { position: fixed; top: 0; left: 0; right: 0; z-index: 45; }
+body.full:not(.menu) #fsbar { display: flex; }
+
+@media (max-width: 900px), (max-height: 500px) {
+  header .wide { display: none; }
+  main { padding: 0; }
+  #info { flex-basis: 100%; }
+  nav#tools { flex-basis: 100%; justify-content: center; margin: 0; }
+  /* menús desplegables a lo ancho, debajo de la barra */
+  .dd > .menu, #about > .menu { position: fixed; left: .4rem; right: .4rem; top: var(--hh, 5.5rem); min-width: 0; max-height: calc(100dvh - var(--hh, 5.5rem) - .5rem); overflow: auto; }
+  #about .about { width: auto; }
+}
+/* celular apaisado: todo en una fila */
+@media (max-height: 500px) and (min-width: 600px) {
+  #info { flex-basis: auto; flex: 1 1 8rem; }
+  nav#tools { flex-basis: auto; margin-left: auto; }
+}
+#status:empty { display: none; }
+.ib.txt { width: auto; padding: 0 .65rem; gap: .35rem; font: inherit; font-weight: 500; white-space: nowrap; }
+#fsexit { white-space: nowrap; }
+
+/* iPhone/Safari: la página nunca se desplaza; la pantalla remota llena el espacio bajo la barra */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { height: 100dvh; width: 100%; max-width: 100vw; }
+header { flex: none; max-width: 100vw; }
+main { overflow: hidden; width: 100%; }
+#screen { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+nav#tools { min-width: 0; max-width: 100%; }
+.dd > .menu > label.row select { min-width: 0; max-width: 55%; }
+.dd > .menu { box-sizing: border-box; max-width: calc(100vw - .8rem); }
+/* celular apaisado: íconos algo más chicos y la barra se parte en dos filas si no cabe */
+@media (max-height: 500px) {
+  .ib { width: 32px; height: 32px; }
+  .ib svg { width: 19px; height: 19px; }
+  #info { flex: 0 1 auto; }
+  nav#tools { flex: 1 1 auto; }
+}
+
+/* iPhone: sin zoom automático al escribir (pasa con letra de menos de 16 px) y sin agrandar textos al girar */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (pointer: coarse) { input, select, textarea, #kbdin { font-size: 16px; } }

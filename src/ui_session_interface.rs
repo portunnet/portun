@@ -792,6 +792,14 @@ impl<T: InvokeUiSession> Session<T> {
 
     pub fn send_chat(&self, text: String) {
         let mut misc = Misc::new();
+        // Portun: el texto reservado avisa al equipo de que el técnico cerró el chat.
+        if text == "\u{1}portun:chat-closed" {
+            misc.set_portun_chat_closed(true);
+            let mut msg_out = Message::new();
+            msg_out.set_misc(misc);
+            self.send(Data::Message(msg_out));
+            return;
+        }
         misc.set_chat_message(ChatMessage {
             text,
             ..Default::default()

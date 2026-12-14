@@ -875,6 +875,8 @@ message Misc {
     // Portun: pizarra. JSON {"t":"s","id":n,"c":argb,"w":ancho,"p":[x,y,...]} (trazo completo hasta ahora,
     // en coordenadas de la pantalla remota) o {"t":"clear"}.
     string portun_draw = 100;
+    // Portun: el técnico cerró el chat; el equipo cierra su ventana de chat.
+    bool portun_chat_closed = 101;
   }
 }
 
