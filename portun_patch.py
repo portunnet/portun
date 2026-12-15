@@ -18,11 +18,13 @@ Qué cambia:
   6. README.md (Portun) y NOTICE (avisos legales, AGPL-3.0); quita la documentación de RustDesk.
   7-10. Fase 2 (portun_fase2.py): paleta de Portun, pantalla principal nueva (tarjeta con ID y
      contraseña, QR, cifrado, lema), icono de bandeja con estado y ejecutable de soporte rápido.
-  40-49. Fase 5 (portun_fase5.py): nombres de archivo del programa (portun.exe, libportun.dll,
+  40-51. Fase 5 (portun_fase5.py): nombres de archivo del programa (portun.exe, libportun.dll,
      RuntimeBroker_portun.exe) en todas las plataformas, impresora remota propia
      («Portun Printer» con el controlador «Microsoft Print to PDF» de Windows), cierre del chat
      desde el técnico, borrado de los archivos con el nombre anterior al actualizar, clave de
      despliegue masivo en el latido y nombre fijo de la clase del puente Flutter-Rust.
+  50-51. Dependencias de la compilación desde terceros/ (motor de Flutter, controlador de pantalla
+     virtual y TempTopMostWindow, copiados a este repositorio) y ventana «PortunPrivacyWindow».
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -59,7 +61,8 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'flutter/linux/main.cc', 'flutter/macos/Runner.xcodeproj/project.pbxproj', 'flutter/ios/Runner.xcodeproj/project.pbxproj',
            'libs/portable/src/bin_reader.rs', 'flutter/lib/desktop/widgets/tabbar_widget.dart', 'src/auth_2fa.rs',
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
-           'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh']
+           'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
+           '.github/workflows/third-party-RustDeskTempTopMostWindow.yml']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -885,5 +888,13 @@ Se distribuye sin ninguna garantía, ni siquiera la implícita de comerciabilida
 propósito particular. Texto completo en LICENCE y en https://www.gnu.org/licenses/agpl-3.0.html.
 
 Código fuente: {SOURCE} (cada versión publicada indica el commit exacto del que se compiló).
+
+Componentes de terceros incluidos (copias en terceros/, detalle en terceros/LEEME.md):
+- Motor de Flutter para Windows (flutter_windows.dll), compilación de RustDesk del motor de Flutter.
+  Copyright © The Flutter Authors. Licencia BSD de 3 cláusulas.
+- Controlador de pantalla virtual usbmmidd_v2. Copyright © 2014-2021 Amyuni Technologies Inc.
+  (https://www.amyuni.com). Se usa según su licencia, en terceros/usbmmidd_v2.zip (License.txt).
+- TempTopMostWindow (WindowInjection.dll, modo privacidad). Copyright © 2022 fufesou. Licencia MIT
+  (terceros/TempTopMostWindow/LICENSE). Modificado: nombre de la ventana.
 ''')
 print('listo')

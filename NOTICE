@@ -13,3 +13,11 @@ Se distribuye sin ninguna garantía, ni siquiera la implícita de comerciabilida
 propósito particular. Texto completo en LICENCE y en https://www.gnu.org/licenses/agpl-3.0.html.
 
 Código fuente: https://gitlab.com/portun/portun (cada versión publicada indica el commit exacto del que se compiló).
+
+Componentes de terceros incluidos (copias en terceros/, detalle en terceros/LEEME.md):
+- Motor de Flutter para Windows (flutter_windows.dll), compilación de RustDesk del motor de Flutter.
+  Copyright © The Flutter Authors. Licencia BSD de 3 cláusulas.
+- Controlador de pantalla virtual usbmmidd_v2. Copyright © 2014-2021 Amyuni Technologies Inc.
+  (https://www.amyuni.com). Se usa según su licencia, en terceros/usbmmidd_v2.zip (License.txt).
+- TempTopMostWindow (WindowInjection.dll, modo privacidad). Copyright © 2022 fufesou. Licencia MIT
+  (terceros/TempTopMostWindow/LICENSE). Modificado: nombre de la ventana.
