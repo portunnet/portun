@@ -62,10 +62,12 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/portable/src/bin_reader.rs', 'flutter/lib/desktop/widgets/tabbar_widget.dart', 'src/auth_2fa.rs',
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
            'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
-           '.github/workflows/third-party-RustDeskTempTopMostWindow.yml']
+           '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
+if not (root / '.github/workflows/flutter-build.yml').exists():
+    sys.exit('ERROR: falta .github/workflows/flutter-build.yml (el patch lo quita al terminar): ejecutar con --desde-etiqueta')
 def rd(p): return (root / p).read_text(encoding='utf-8')
 def wr(p, s): (root / p).write_text(s, encoding='utf-8', newline='\n')
 def once(path, old, new, marker):
@@ -733,10 +735,9 @@ for p in st:
 ''')
     out.append(p)
 if not any(step_name(p) == 'Build rustdesk' for p in st): sys.exit('ERROR: no encuentro el paso «Build rustdesk»')
-out.append(f'''      - name: Portun - nombre final y huella
+out.append(f'''      - name: Portun - soporte rápido y huella
         shell: bash
         run: |
-          mv ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe
           # Soporte rápido: el mismo programa; «-qs-» en el nombre hace que se ejecute sin instalar y solo reciba conexiones.
           cp ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-qs-${{{{ env.VERSION }}}}.exe
           cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
@@ -752,9 +753,68 @@ out.append(f'''      - name: Portun - nombre final y huella
 ''')
 named['build-for-windows-flutter'] = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
 named['build-RustDeskTempTopMostWindow'] = drop_arm(named['build-RustDeskTempTopMostWindow'])
+# Nombres propios: sin «RustDesk» en el flujo (trabajos, pasos, carpetas, archivos intermedios y comentarios).
+def sin_comentarios(h):   # cabecera: sin comentarios de línea ni al final de un valor
+    ls = [re.sub(r'(\S)\s+#\s.*$', r'\1', l) for l in h.split('\n') if not l.lstrip().startswith('#')]
+    return '\n'.join(ls)
+head = sin_comentarios(head)
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
-wf = '# Generado por portun_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.\n' + wf
+NOMBRES = [
+    ('      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine\n'
+     '      # windows-x64-release.zip is built for the 3.24-era x64 engine (matches FLUTTER_VERSION).\n',
+     '      # Solo x64: motor de Flutter 3.24 (FLUTTER_VERSION) con el arreglo de flutter/flutter#155685, copiado en terceros/.\n'),
+    ('./.github/workflows/third-party-RustDeskTempTopMostWindow.yml', './.github/workflows/portun-ventana-privacidad.yml'),
+    ('build-RustDeskTempTopMostWindow', 'build-ventana-privacidad'),
+    ('name: Download RustDeskTempTopMostWindow artifacts', 'name: Descargar la ventana del modo privacidad'),
+    ('name: Patch RustDesk sources for Flutter 3.44 (arm64)', 'name: Ajustes del código para Flutter 3.44 (arm64)'),
+    ('name: Build rustdesk', 'name: Compilar Portun'),
+    ('# Windows: build RustDesk', '# Windows: compilar Portun'),
+    ('name: Sign rustdesk files', 'name: Firmar los archivos'),
+    ('name: Sign rustdesk self-extracted file', 'name: Firmar el instalador'),
+    ("'RustDeskPrinterDriver|usbmmidd_v2'", "'usbmmidd_v2'"),
+    ('rustdesk-portable-packer.exe', 'portun-empaquetador.exe'),
+    ('rustdesk-unsigned-windows-', 'portun-sin-firmar-windows-'),
+    ('rustdesk-unsigned-packer-template-', 'portun-plantilla-empaquetador-'),
+    ('/rustdesk-template-', '/portun-template-'),
+    ('./SignOutput/rustdesk-', './SignOutput/portun-'),
+    ('path: rustdesk\n', 'path: portun\n'),
+    ('./rustdesk', './portun'),   # carpeta de trabajo (también ../../rustdesk/)
+]
+for old, new in NOMBRES:
+    if old not in wf: sys.exit(f'ERROR: portun-windows.yml: no encuentro «{old.strip()[:60]}». Revisar a mano.')
+    wf = wf.replace(old, new)
+wf = '\n'.join(l for l in wf.split('\n') if not (l.lstrip().startswith('#') and 'rustdesk' in l.lower()))
+# Quedan solo los nombres de los secretos de firma de actualizaciones (los leen res/update/*.py).
+if 'rustdesk' in re.sub(r'RUSTDESK_UPDATE_ED25519_\w+', '', wf).lower(): sys.exit('ERROR: portun-windows.yml: aún dice «rustdesk»: ' + re.search(r'.*(?i:rustdesk).*', wf).group(0).strip())
+wf = '# Generado por portun_patch.py. No editar a mano.\n' + wf
 wr('.github/workflows/portun-windows.yml', wf)
+# Ventana del modo privacidad (terceros/TempTopMostWindow): flujo propio en lugar del de RustDesk.
+tp = rd('.github/workflows/third-party-RustDeskTempTopMostWindow.yml')
+tp = tp.replace('name: build RustDeskTempTopMostWindow', 'name: Portun - ventana del modo privacidad').replace('build-RustDeskTempTopMostWindow:', 'build-ventana-privacidad:')
+if 'rustdesk' in tp.lower(): sys.exit('ERROR: el flujo de la ventana del modo privacidad aún dice «rustdesk». Revisar a mano.')
+wr('.github/workflows/portun-ventana-privacidad.yml', tp)
+s = rd('.github/workflows/bridge.yml')
+wr('.github/workflows/bridge.yml', s.replace(' # https://github.com/rustdesk/rustdesk/discussions/7503', ''))
+# Empaquetador del instalador: el paquete de Cargo se llama portun-empaquetador.
+for p in ('libs/portable/Cargo.toml', 'Cargo.lock', 'libs/portable/Cargo.lock'):
+    s = rd(p)
+    if 'name = "portun-empaquetador"' in s: continue
+    if s.count('name = "rustdesk-portable-packer"') != 1: sys.exit(f'ERROR: {p}: no encuentro el paquete rustdesk-portable-packer')
+    wr(p, s.replace('name = "rustdesk-portable-packer"', 'name = "portun-empaquetador"'))
+s = rd('build.py')
+wr('build.py', s.replace("'./target/release/rustdesk-portable-packer.exe'", "'./target/release/portun-empaquetador.exe'"))
+# Cargo.lock en el orden de Cargo (por nombre de paquete): si no, «cargo --locked» lo rechaza tras los cambios de nombre.
+def ordenar_lock(s):
+    cab, resto = s.split('\n[[package]]\n', 1)
+    bloques = resto.split('\n\n[[package]]\n')
+    cola = ''
+    m = re.search(r'\n\n\[(?!\[package\]\])', bloques[-1])
+    if m: cola, bloques[-1] = bloques[-1][m.start():], bloques[-1][:m.start()]
+    bloques[-1] = bloques[-1].rstrip('\n')
+    bloques.sort(key=lambda x: re.match(r'name = "([^"]+)"', x).group(1))
+    return cab + '\n[[package]]\n' + '\n\n[[package]]\n'.join(bloques) + '\n' + cola
+for p in ('Cargo.lock', 'libs/portable/Cargo.lock'):
+    wr(p, ordenar_lock(rd(p).replace('\r\n', '\n')))
 RELEASE_WF = '''name: Portun - publicar versión
 
 # Publica como Release el instalador de una compilación terminada de «Portun - Windows x64».
@@ -843,10 +903,10 @@ jobs:
           echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"
 '''
 wr('.github/workflows/portun-release.yml', RELEASE_WF)
-KEEP_WF = {'portun-windows.yml', 'portun-release.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
+KEEP_WF = {'portun-windows.yml', 'portun-release.yml', 'portun-ventana-privacidad.yml', 'bridge.yml'}
 for f in (root / '.github/workflows').iterdir():
     if f.name not in KEEP_WF: f.unlink(); print(f'  quitado: {f.name}')
-print('  escritos: .github/workflows/portun-windows.yml, portun-release.yml')
+print('  escritos: .github/workflows/portun-windows.yml, portun-release.yml, portun-ventana-privacidad.yml')
 
 print('6. README.md y NOTICE (avisos legales)')
 import shutil
