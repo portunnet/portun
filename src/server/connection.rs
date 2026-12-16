@@ -5587,8 +5587,15 @@ impl Connection<'_> {
         if self.authorized && Config::get_option("portun-rotate-password") == "Y" {
             hbb_common::password_security::update_temporary_password();
         }
+        // Portun: además de cuando lo pide el técnico, si la estrategia de la consola lo impone.
         if lock
-            && self.lock_after_session_end
+            && (self.lock_after_session_end
+                || (Config::get_option("portun-lock-after-session") == "Y"
+                    && self.authorized
+                    && self.file_transfer.is_none()
+                    && !self.terminal
+                    && !self.view_camera
+                    && self.port_forward_socket.is_none()))
             && self.keyboard
             && !raii::AuthedConnID::session_reconnected(self.inner.id(), &self.session_key())
         {

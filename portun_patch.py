@@ -30,6 +30,7 @@ Qué cambia:
   53. Terminal: si PowerShell no muestra nada en 10 s, se abre el Símbolo del sistema.
   54. Copiar y pegar archivos con varias conexiones a la vez (una del cliente web no lo apaga).
   55. La X de la ventana de conexión del usuario la minimiza en vez de cortar la sesión.
+  56. Bloquear el equipo al terminar la sesión cuando la estrategia de la consola lo impone.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
