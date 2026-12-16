@@ -25,7 +25,7 @@ Qué cambia:
      despliegue masivo en el latido y nombre fijo de la clase del puente Flutter-Rust.
   50-51. Dependencias de la compilación desde terceros/ (motor de Flutter, controlador de pantalla
      virtual y TempTopMostWindow, copiados a este repositorio) y ventana «PortunPrivacyWindow».
-  Versión propia de Portun (PORTUN_VERSION, 2.0.0) en Cargo, Flutter y el flujo de compilación.
+  Versión propia de Portun (PORTUN_VERSION) en Cargo, Flutter y el flujo de compilación.
   52. Sin consultas a api.rustdesk.com para buscar actualizaciones.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
@@ -765,7 +765,7 @@ head = sin_comentarios(head)
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
 # Versión propia de Portun. Debe quedar por encima de las comprobaciones de versión del código
 # («la otra parte tiene 1.5.1 o más»): con una versión menor, dos equipos con Portun se apagarían funciones.
-PORTUN_VERSION = '2.0.0'
+PORTUN_VERSION = '2.0.1'
 NOMBRES = [
     ('VERSION: "1.5.5"\n', f'VERSION: "{PORTUN_VERSION}"\n'),
     ('      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine\n'
@@ -817,7 +817,7 @@ for p, old, new in (
         ('libs/portable/Cargo.toml', '\nversion = "1.5.5"\n', f'\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun"\nversion = "1.5.5"\n', f'name = "portun"\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun-empaquetador"\nversion = "1.5.5"\n', f'name = "portun-empaquetador"\nversion = "{PORTUN_VERSION}"\n'),
-        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+74\n')):
+        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+75\n')):
     s = (root / p).read_bytes().decode('utf-8')   # sin traducir los finales de línea (pubspec.yaml usa CRLF)
     crlf = '\r\n' in s
     t = s.replace('\r\n', '\n')
