@@ -6216,7 +6216,7 @@ dependencies = [
 
 [[package]]
 name = "portun"
-version = "1.5.5"
+version = "2.0.0"
 dependencies = [
  "android-wakelock",
  "android_logger",
@@ -6333,7 +6333,7 @@ dependencies = [
 
 [[package]]
 name = "portun-empaquetador"
-version = "1.5.5"
+version = "2.0.0"
 dependencies = [
  "brotli",
  "dirs 5.0.1",

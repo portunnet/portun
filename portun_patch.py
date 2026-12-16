@@ -25,6 +25,7 @@ Qué cambia:
      despliegue masivo en el latido y nombre fijo de la clase del puente Flutter-Rust.
   50-51. Dependencias de la compilación desde terceros/ (motor de Flutter, controlador de pantalla
      virtual y TempTopMostWindow, copiados a este repositorio) y ventana «PortunPrivacyWindow».
+  Versión propia de Portun (PORTUN_VERSION, 2.0.0) en Cargo, Flutter y el flujo de compilación.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -62,7 +63,8 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/portable/src/bin_reader.rs', 'flutter/lib/desktop/widgets/tabbar_widget.dart', 'src/auth_2fa.rs',
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
            'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
-           '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock']
+           '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock',
+           'flutter/pubspec.yaml']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -461,7 +463,7 @@ else:
                   .marginSymmetric(vertical: 4.0),
               link('Source code is available here',
                   () => launchUrlString('@SOURCE@')),
-              Text('Copyright © Portun. Originally forked from RustDesk.',
+              Text('Copyright © Portun. Originally forked from RustDesk 1.5.5.',
                       style: TextStyle(color: subtle, fontSize: 12))
                   .marginOnly(top: 12.0, bottom: 8.0),
             ],
@@ -759,7 +761,11 @@ def sin_comentarios(h):   # cabecera: sin comentarios de línea ni al final de u
     return '\n'.join(ls)
 head = sin_comentarios(head)
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
+# Versión propia de Portun. Debe quedar por encima de las comprobaciones de versión del código
+# («la otra parte tiene 1.5.1 o más»): con una versión menor, dos equipos con Portun se apagarían funciones.
+PORTUN_VERSION = '2.0.0'
 NOMBRES = [
+    ('VERSION: "1.5.5"\n', f'VERSION: "{PORTUN_VERSION}"\n'),
     ('      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine\n'
      '      # windows-x64-release.zip is built for the 3.24-era x64 engine (matches FLUTTER_VERSION).\n',
      '      # Solo x64: motor de Flutter 3.24 (FLUTTER_VERSION) con el arreglo de flutter/flutter#155685, copiado en terceros/.\n'),
@@ -803,6 +809,20 @@ for p in ('libs/portable/Cargo.toml', 'Cargo.lock', 'libs/portable/Cargo.lock'):
     wr(p, s.replace('name = "rustdesk-portable-packer"', 'name = "portun-empaquetador"'))
 s = rd('build.py')
 wr('build.py', s.replace("'./target/release/rustdesk-portable-packer.exe'", "'./target/release/portun-empaquetador.exe'"))
+# Versión propia (PORTUN_VERSION) en el programa, el empaquetador, sus entradas de Cargo.lock y Flutter.
+for p, old, new in (
+        ('Cargo.toml', '\nversion = "1.5.5"\n', f'\nversion = "{PORTUN_VERSION}"\n'),
+        ('libs/portable/Cargo.toml', '\nversion = "1.5.5"\n', f'\nversion = "{PORTUN_VERSION}"\n'),
+        ('Cargo.lock', 'name = "portun"\nversion = "1.5.5"\n', f'name = "portun"\nversion = "{PORTUN_VERSION}"\n'),
+        ('Cargo.lock', 'name = "portun-empaquetador"\nversion = "1.5.5"\n', f'name = "portun-empaquetador"\nversion = "{PORTUN_VERSION}"\n'),
+        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+74\n')):
+    s = (root / p).read_bytes().decode('utf-8')   # sin traducir los finales de línea (pubspec.yaml usa CRLF)
+    crlf = '\r\n' in s
+    t = s.replace('\r\n', '\n')
+    if new in t: continue
+    if t.count(old) != 1: sys.exit(f'ERROR: {p}: no encuentro la versión 1.5.5. Revisar a mano.')
+    t = t.replace(old, new)
+    (root / p).write_bytes((t.replace('\n', '\r\n') if crlf else t).encode('utf-8'))
 # Cargo.lock en el orden de Cargo (por nombre de paquete): si no, «cargo --locked» lo rechaza tras los cambios de nombre.
 def ordenar_lock(s):
     cab, resto = s.split('\n[[package]]\n', 1)
@@ -936,7 +956,7 @@ GNU Affero General Public License, versión 3 (AGPL-3.0). Ver `LICENCE` y `NOTIC
 wr('NOTICE', f'''{PRODUCT}
 Copyright © {COMPANY}, por sus cambios.
 
-{PRODUCT} es una versión modificada de RustDesk {re.search(r'^version = "([0-9.]+)"', rd('Cargo.toml'), re.M).group(1)} (https://github.com/rustdesk/rustdesk),
+{PRODUCT} es una versión modificada de RustDesk 1.5.5 (https://github.com/rustdesk/rustdesk),
 Copyright © Purslane Tech Pte. Ltd. y colaboradores. Los cambios los genera portun_patch.py
 (en este repositorio) y se conservan los avisos de copyright de cada archivo.
 RustDesk es una marca de Purslane Tech Pte. Ltd.; {PRODUCT} no es un producto de RustDesk ni está
