@@ -28,6 +28,7 @@ native-windows-gui = {version = "1.0", default-features = false, features = ["an
 
 [package.metadata.winres]
 LegalCopyright = "Copyright (c) Portun. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"
+CompanyName = "Portun"
 ProductName = "Portun"
 OriginalFilename = "portun.exe"
 FileDescription = "Portun"

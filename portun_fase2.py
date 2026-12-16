@@ -351,7 +351,7 @@ PC = 'libs/portable/Cargo.toml'
 for old, new in (('description = "RustDesk Remote Desktop"', 'description = "Portun"'),
                  ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
                   'LegalCopyright = "Copyright (c) Portun. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"'),
-                 ('ProductName = "RustDesk"', 'ProductName = "Portun"'),
+                 ('ProductName = "RustDesk"', 'CompanyName = "Portun"\nProductName = "Portun"'),
                  ('OriginalFilename = "rustdesk.exe"', 'OriginalFilename = "portun.exe"'),
                  ('FileDescription = "RustDesk Remote Desktop"', 'FileDescription = "Portun"')):
     once(PC, old, new, new)

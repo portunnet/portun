@@ -690,6 +690,7 @@ s = rd('Cargo.toml')
 for k, v in (('LegalCopyright', copy), ('ProductName', PRODUCT), ('FileDescription', f'{PRODUCT} (escritorio remoto)')):
     s, n = re.subn(rf'^{k} = ".*"$', f'{k} = "{v}"', s, flags=re.M)
     if n != 1: sys.exit(f'ERROR: Cargo.toml: no encuentro {k}')
+if 'CompanyName = ' not in s: s = s.replace(f'\nProductName = "{PRODUCT}"\n', f'\nCompanyName = "{COMPANY}"\nProductName = "{PRODUCT}"\n', 1)   # «Empresa» en las propiedades del archivo
 wr('Cargo.toml', s)
 print('  cambiados: Runner.rc, Cargo.toml')
 
