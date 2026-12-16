@@ -208,3 +208,82 @@ for p in ('.github/workflows/bridge.yml', 'build.py', 'flutter/run.sh'):
     n = s.replace('flutter_rust_bridge_codegen --rust-input', 'flutter_rust_bridge_codegen --class-name Rustdesk --rust-input')
     if n == s: sys.exit(f'ERROR: {p}: no se encuentra la llamada al generador. Revisar a mano.')
     wr(p, n); print(f'  cambiado: {p}')
+
+print('50. dependencias de la compilación desde terceros/ (copias en este repositorio, sin descargas de RustDesk)')
+# Motor de Flutter para Windows x64, controlador de pantalla virtual (usbmmidd_v2, Amyuni) y el código de
+# TempTopMostWindow (modo privacidad). Origen, versión y licencias en terceros/LEEME.md.
+sub_all('.github/workflows/flutter-build.yml', [
+    ('''      - name: Replace engine with rustdesk custom flutter engine
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        run: |
+          flutter doctor -v
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          # The `main` release is re-uploaded in place: a new engine needs its hash here.
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+''', '''      - name: Motor de Flutter para Windows (copia en terceros/)
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        run: |
+          flutter doctor -v
+          flutter precache --windows
+          Push-Location terceros/flutter-engine-windows-x64
+          Get-Content SHA256SUMS | ForEach-Object {
+            $h, $f = $_ -split ' \\*', 2
+            if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $h) { throw "${f}: la huella SHA-256 no coincide" }
+          }
+          Pop-Location
+          Copy-Item -Path terceros/flutter-engine-windows-x64/* -Exclude SHA256SUMS -Destination C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/ -Force
+'''),
+    ('''          # Download usbmmidd_v2.zip and extract it to ./rustdesk
+          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
+          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
+          Expand-Archive usbmmidd_v2.zip -DestinationPath .
+''', '''          # Controlador de pantalla virtual (usbmmidd_v2, Amyuni): copia en terceros/
+          if ((Get-FileHash terceros/usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: la huella SHA-256 no coincide' }
+          Expand-Archive terceros/usbmmidd_v2.zip -DestinationPath .
+'''),
+])
+sub_all('.github/workflows/third-party-RustDeskTempTopMostWindow.yml', [
+    ('build_output_dir: RustDeskTempTopMostWindow/WindowInjection/', 'build_output_dir: terceros/TempTopMostWindow/WindowInjection/'),
+    ('''      - name: Download the source code
+        run: |
+          git clone https://github.com/rustdesk-org/RustDeskTempTopMostWindow RustDeskTempTopMostWindow
+
+      - name: Build the project
+        run: |
+          cd RustDeskTempTopMostWindow && git checkout ecd8d6a139eee76845ea66423fb739af450fda90
+''', '''      - name: Código fuente (copia en terceros/TempTopMostWindow)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          sparse-checkout: terceros/TempTopMostWindow
+
+      - name: Build the project
+        run: |
+          cd terceros/TempTopMostWindow
+'''),
+])
+
+print('51. modo privacidad: ventana «PortunPrivacyWindow» (la misma que crea terceros/TempTopMostWindow)')
+sub_all('src/privacy_mode/win_topmost_window.rs', [('"RustDeskPrivacyWindowClass"', '"PortunPrivacyWindowClass"'),
+                                                   ('"RustDeskPrivacyWindow"', '"PortunPrivacyWindow"')])
+for p, m in (('.github/workflows/flutter-build.yml', 'terceros/flutter-engine-windows-x64'), ('.github/workflows/flutter-build.yml', 'terceros/usbmmidd_v2.zip'),
+             ('.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'cd terceros/TempTopMostWindow'),
+             ('src/privacy_mode/win_topmost_window.rs', '"PortunPrivacyWindowClass"')):
+    if m not in rd(p): sys.exit(f'ERROR: {p}: no se pudo aplicar el paso 50/51 (cambió el código de origen). Revisar a mano.')
+
+print('52. sin consultas a api.rustdesk.com: la búsqueda de actualizaciones de RustDesk no aplica a Portun')
+CS = 'src/common.rs'
+s52 = rd(CS)
+if 'Portun: no consulta las versiones de RustDesk' not in s52:
+    a = 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n'
+    if s52.count(a) != 1: sys.exit(f'ERROR: {CS}: no encuentro do_check_software_update. Revisar a mano.')
+    wr(CS, s52.replace(a, a + '''    // Portun: no consulta las versiones de RustDesk (api.rustdesk.com); no son las de Portun
+    // y la consulta enviaría datos del equipo a un servidor ajeno.
+    if crate::is_custom_client() {
+        clear_software_update_url();
+        return Ok(());
+    }
+'''))
+    print(f'  cambiado: {CS}')

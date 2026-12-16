@@ -1,6 +1,6 @@
 [package]
-name = "rustdesk-portable-packer"
-version = "1.5.5"
+name = "portun-empaquetador"
+version = "2.0.0"
 edition = "2021"
 description = "Portun"
 

@@ -47,7 +47,7 @@ export interface SessionEvents {
  *  sha256(contraseña + sal). La contraseña en claro no se guarda. */
 export interface Credential { salt: string; p1: Uint8Array | null }
 
-const VERSION = '1.5.5';
+const VERSION = '2.0.0';   // versión de Portun (la misma que el programa de escritorio)
 
 async function sha256(...parts: (string | Uint8Array)[]): Promise<Uint8Array> {
   const chunks = parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : p));

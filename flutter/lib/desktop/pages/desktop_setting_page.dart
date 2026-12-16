@@ -2736,7 +2736,7 @@ class _AboutState extends State<_About> {
                   .marginSymmetric(vertical: 4.0),
               link('Source code is available here',
                   () => launchUrlString('https://gitlab.com/portun/portun')),
-              Text('Copyright © Portun. Originally forked from RustDesk.',
+              Text('Copyright © Portun. Originally forked from RustDesk 1.5.5.',
                       style: TextStyle(color: subtle, fontSize: 12))
                   .marginOnly(top: 12.0, bottom: 8.0),
             ],
