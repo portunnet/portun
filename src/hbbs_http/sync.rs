@@ -131,6 +131,31 @@ async fn start_hbbs_sync_async() {
                     log::info!("Portun: envío de registros: {result}");
                     Config::set_option("portun-send-logs-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
                 }
+                // Portun: «Pedir ayuda». La pantalla deja el pedido (JSON) y el servicio abre el ticket en la consola.
+                let ticket = Config::get_option("portun-ticket");
+                if !ticket.is_empty() {
+                    Config::set_option("portun-ticket".to_owned(), "".to_owned());
+                    let result = match serde_json::from_str::<serde_json::Value>(&ticket) {
+                        Ok(mut body) if body.is_object() => {
+                            body["id"] = serde_json::json!(id.as_str());
+                            body["uuid"] = serde_json::json!(crate::encode64(hbb_common::get_uuid()));
+                            match crate::post_request(url.replace("heartbeat", "portun_ticket"), body.to_string(), "").await {
+                                Ok(x) => match serde_json::from_str::<serde_json::Value>(&x) {
+                                    Ok(v) if v["number"].is_u64() => format!("ok {}", v["number"]),
+                                    Ok(v) if v["error"].is_string() => format!("error {}", v["error"].as_str().unwrap_or_default()),
+                                    _ => "error La consola no respondió como se esperaba.".to_owned(),
+                                },
+                                Err(e) => {
+                                    log::warn!("Portun: pedir ayuda: {e}");
+                                    "error No se pudo conectar con la consola de soporte.".to_owned()
+                                }
+                            }
+                        }
+                        _ => "error Pedido no válido.".to_owned(),
+                    };
+                    log::info!("Portun: pedir ayuda: {}", result.chars().take(120).collect::<String>());
+                    Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
                 let conns = Connection::alive_conns();
                 if info_uploaded.uploaded && (url != info_uploaded.url || id != info_uploaded.id) {
                     info_uploaded.uploaded = false;

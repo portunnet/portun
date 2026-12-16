@@ -27,6 +27,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../../common/widgets/portun_cobrand.dart';
+import '../../common/widgets/portun_help.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -539,6 +540,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             padding: const EdgeInsets.symmetric(horizontal: 10)),
                       ),
                     ]).marginOnly(bottom: 4),
+                  // Portun: «Pedir ayuda» (abre un ticket en la consola)
+                  FilledButton.tonalIcon(
+                    onPressed: () => portunAskHelp(context),
+                    icon: const Icon(Icons.support_agent, size: 18),
+                    label: Text(_pt('Pedir ayuda', 'Ask for help')),
+                    style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  ).marginOnly(bottom: 4),
                 ],
               ),
             ),

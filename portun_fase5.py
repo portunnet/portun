@@ -535,3 +535,188 @@ once(CONN,
                     && !self.view_camera
                     && self.port_forward_socket.is_none()))
             && self.keyboard''', 'portun-lock-after-session')
+
+print('57. «Pedir ayuda»: el usuario abre un ticket en la consola desde la pantalla principal')
+# La pantalla deja la petición en las opciones (como «Enviar registros») y el servicio la envía con el ID y el
+# uuid del equipo; la consola contesta con el número de ticket o con un error que se muestra tal cual.
+HELP = r"""
+// Portun: «Pedir ayuda». Abre un ticket en la consola de soporte. Lo envía el servicio (ID + uuid del equipo).
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:get/get.dart';
+
+Future<void> portunAskHelp(BuildContext context) async {
+  final subject = TextEditingController();
+  final description = TextEditingController();
+  final name = TextEditingController();
+  final contact = TextEditingController();
+  String? error;
+  var sending = false;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
+      Future<void> send() async {
+        final s = subject.text.trim();
+        if (s.length < 3) {
+          setState(() => error = portunT('Escriba en pocas palabras qué necesita.',
+              'Briefly describe what you need.'));
+          return;
+        }
+        setState(() {
+          sending = true;
+          error = null;
+        });
+        final before = await bind.mainGetOption(key: 'portun-ticket-result');
+        await bind.mainSetOption(
+            key: 'portun-ticket',
+            value: jsonEncode({
+              'subject': s,
+              'description': description.text.trim(),
+              'name': name.text.trim(),
+              'contact': contact.text.trim(),
+            }));
+        for (var i = 0; i < 40; i++) {
+          await Future.delayed(const Duration(seconds: 1));
+          final r = await bind.mainGetOption(key: 'portun-ticket-result');
+          if (r.isEmpty || r == before) continue;
+          final parts = r.split(' ');
+          if (parts.length >= 3 && parts[1] == 'ok') {
+            if (ctx.mounted) Navigator.of(ctx).pop();
+            showToast(portunT(
+                'Pedido enviado. Número de ticket: ${parts[2]}. El equipo de soporte se pondrá en contacto.',
+                'Request sent. Ticket number: ${parts[2]}. Support will contact you.'));
+            return;
+          }
+          setState(() {
+            sending = false;
+            error = parts.length >= 3
+                ? parts.sublist(2).join(' ')
+                : portunT('No se pudo enviar.', 'Could not send.');
+          });
+          return;
+        }
+        setState(() {
+          sending = false;
+          error = portunT('El servicio de Portun no respondió. Inténtelo de nuevo.',
+              'The Portun service did not respond. Please try again.');
+        });
+      }
+
+      Widget field(TextEditingController c, String label,
+              {int lines = 1, int max = 200, bool autofocus = false}) =>
+          TextField(
+            controller: c,
+            autofocus: autofocus,
+            enabled: !sending,
+            minLines: lines,
+            maxLines: lines,
+            maxLength: max,
+            decoration: InputDecoration(labelText: label, counterText: ''),
+          ).marginOnly(bottom: 10);
+
+      return AlertDialog(
+        title: Text(portunT('Pedir ayuda', 'Ask for help')),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(portunT(
+                        'Su pedido llega al equipo de soporte junto con los datos de este equipo.',
+                        'Your request reaches the support team with this computer\'s details.'))
+                    .marginOnly(bottom: 12),
+                field(subject, portunT('¿Qué necesita?', 'What do you need?'),
+                    autofocus: true),
+                field(description,
+                    portunT('Detalles (opcional)', 'Details (optional)'),
+                    lines: 4, max: 2000),
+                field(name, portunT('Su nombre', 'Your name'), max: 120),
+                field(contact,
+                    portunT('Teléfono, anexo o correo', 'Phone or email'),
+                    max: 200),
+                if (error != null)
+                  Text(error!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: sending ? null : () => Navigator.of(ctx).pop(),
+            child: Text(portunT('Cancelar', 'Cancel')),
+          ),
+          ElevatedButton(
+            onPressed: sending ? null : send,
+            child: Text(sending
+                ? portunT('Enviando…', 'Sending…')
+                : portunT('Enviar', 'Send')),
+          ),
+        ],
+      );
+    }),
+  );
+  subject.dispose();
+  description.dispose();
+  name.dispose();
+  contact.dispose();
+}
+"""
+HF = 'flutter/lib/common/widgets/portun_help.dart'
+if ((rd(HF) if (root / HF).exists() else '') != HELP.lstrip('\n')):
+    wr(HF, HELP.lstrip('\n')); print(f'  escrito: {HF}')
+else:
+    print(f'  ya aplicado: {HF}')
+HP3 = 'flutter/lib/desktop/pages/desktop_home_page.dart'
+once(HP3, "import '../../common/widgets/portun_cobrand.dart';\n",
+     "import '../../common/widgets/portun_cobrand.dart';\nimport '../../common/widgets/portun_help.dart';\n", "portun_help.dart';")
+once(HP3, """                    ]).marginOnly(bottom: 4),
+                ],""", """                    ]).marginOnly(bottom: 4),
+                  // Portun: «Pedir ayuda» (abre un ticket en la consola)
+                  FilledButton.tonalIcon(
+                    onPressed: () => portunAskHelp(context),
+                    icon: const Icon(Icons.support_agent, size: 18),
+                    label: Text(_pt('Pedir ayuda', 'Ask for help')),
+                    style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  ).marginOnly(bottom: 4),
+                ],""", 'Portun: «Pedir ayuda»')
+once('src/hbbs_http/sync.rs',
+"""                    Config::set_option("portun-send-logs-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+""",
+"""                    Config::set_option("portun-send-logs-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+                // Portun: «Pedir ayuda». La pantalla deja el pedido (JSON) y el servicio abre el ticket en la consola.
+                let ticket = Config::get_option("portun-ticket");
+                if !ticket.is_empty() {
+                    Config::set_option("portun-ticket".to_owned(), "".to_owned());
+                    let result = match serde_json::from_str::<serde_json::Value>(&ticket) {
+                        Ok(mut body) if body.is_object() => {
+                            body["id"] = serde_json::json!(id.as_str());
+                            body["uuid"] = serde_json::json!(crate::encode64(hbb_common::get_uuid()));
+                            match crate::post_request(url.replace("heartbeat", "portun_ticket"), body.to_string(), "").await {
+                                Ok(x) => match serde_json::from_str::<serde_json::Value>(&x) {
+                                    Ok(v) if v["number"].is_u64() => format!("ok {}", v["number"]),
+                                    Ok(v) if v["error"].is_string() => format!("error {}", v["error"].as_str().unwrap_or_default()),
+                                    _ => "error La consola no respondió como se esperaba.".to_owned(),
+                                },
+                                Err(e) => {
+                                    log::warn!("Portun: pedir ayuda: {e}");
+                                    "error No se pudo conectar con la consola de soporte.".to_owned()
+                                }
+                            }
+                        }
+                        _ => "error Pedido no válido.".to_owned(),
+                    };
+                    log::info!("Portun: pedir ayuda: {}", result.chars().take(120).collect::<String>());
+                    Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+""", 'portun-ticket-result')
