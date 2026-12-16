@@ -485,3 +485,18 @@ fn portun_spawn_shell(
 
 pub fn run_terminal_helper(args: &[String]) -> Result<()> {
 ''', 'const PORTUN_SHELL_WAIT_SECS')
+
+print('54. copiar y pegar archivos: una conexión sin archivos (cliente web) no apaga el portapapeles de las demás')
+CMI = 'src/ui_cm_interface.rs'
+once(CMI,
+'''                            if stop {
+                                ContextSend::set_is_stopped();
+                            } else {''',
+'''                            // Portun: el portapapeles de archivos es uno para todo el equipo y cada conexión recibe
+                            // sus mensajes. Una conexión que no admite archivos (cliente web) solo los ignora: si lo
+                            // apagara, la copia de archivos del técnico conectado con el programa fallaría.
+                            if stop && is_clipboard_enabled && file_transfer_enabled && !file_transfer_enabled_peer {
+                                log::debug!("Portun: conexión sin archivos en el portapapeles; mensaje ignorado");
+                            } else if stop {
+                                ContextSend::set_is_stopped();
+                            } else {''', 'Portun: el portapapeles de archivos es uno para todo el equipo')

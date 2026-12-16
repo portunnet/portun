@@ -28,6 +28,7 @@ Qué cambia:
   Versión propia de Portun (PORTUN_VERSION) en Cargo, Flutter y el flujo de compilación.
   52. Sin consultas a api.rustdesk.com para buscar actualizaciones.
   53. Terminal: si PowerShell no muestra nada en 10 s, se abre el Símbolo del sistema.
+  54. Copiar y pegar archivos con varias conexiones a la vez (una del cliente web no lo apaga).
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -66,7 +67,7 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
            'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
            '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock',
-           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs']
+           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs', 'src/ui_cm_interface.rs']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')

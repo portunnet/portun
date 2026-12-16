@@ -777,7 +777,12 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                             log::debug!(
                                 "Process clipboard message from clip, stop: {}, is_stopping_allowed: {}, is_clipboard_enabled: {}, file_transfer_enabled: {}, file_transfer_enabled_peer: {}",
                                 stop, is_stopping_allowed, is_clipboard_enabled, file_transfer_enabled, file_transfer_enabled_peer);
-                            if stop {
+                            // Portun: el portapapeles de archivos es uno para todo el equipo y cada conexión recibe
+                            // sus mensajes. Una conexión que no admite archivos (cliente web) solo los ignora: si lo
+                            // apagara, la copia de archivos del técnico conectado con el programa fallaría.
+                            if stop && is_clipboard_enabled && file_transfer_enabled && !file_transfer_enabled_peer {
+                                log::debug!("Portun: conexión sin archivos en el portapapeles; mensaje ignorado");
+                            } else if stop {
                                 ContextSend::set_is_stopped();
                             } else {
                                 if _clip.is_beginning_message() && crate::get_builtin_option(OPTION_ONE_WAY_FILE_TRANSFER) == "Y" {
