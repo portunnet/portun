@@ -13,4 +13,8 @@ Copiados el 15 de diciembre de 2026.
 Cambio propio: en `TempTopMostWindow` la ventana se llama `PortunPrivacyWindow` (clase
 `PortunPrivacyWindowClass`), igual que en `src/privacy_mode/win_topmost_window.rs`.
 
+Fuera de esta carpeta: `libs/hbb_common/` es la librería base de RustDesk (github.com/rustdesk/hbb_common,
+commit `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`), antes un submódulo de git que cada compilación descargaba.
+Copiada sin cambios el 16 de diciembre de 2026; forma parte de RustDesk y comparte su licencia, AGPL-3.0.
+
 `.gitattributes` evita que git cambie los fines de línea, para que las huellas sigan coincidiendo.
