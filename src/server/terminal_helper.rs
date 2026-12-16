@@ -816,6 +816,69 @@ pub fn is_helper_process_running(handle: HANDLE) -> bool {
 
 /// Run terminal helper process
 /// Args: --terminal-helper <input_pipe_name> <output_pipe_name> <rows> <cols> <terminal_id>
+// Portun: segundos que se espera a que la consola escriba algo antes de pasar al Símbolo del sistema.
+const PORTUN_SHELL_WAIT_SECS: u64 = 10;
+
+fn portun_is_cmd(shell: &str) -> bool {
+    let name = std::path::Path::new(shell)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(shell)
+        .to_ascii_lowercase();
+    name == "cmd.exe" || name == "cmd"
+}
+
+/// Portun: abre una consola nueva y un hilo que pasa su salida a un canal (así se puede esperar
+/// a que escriba algo con límite de tiempo).
+fn portun_spawn_shell(
+    shell: &str,
+    size: PtySize,
+) -> Result<(
+    Box<dyn MasterPty + Send>,
+    Box<dyn portable_pty::Child + Send + Sync>,
+    std::sync::mpsc::Receiver<Vec<u8>>,
+)> {
+    let pair = portable_pty::native_pty_system()
+        .openpty(size)
+        .context("Failed to open PTY")?;
+    log::debug!("Using shell: {}", shell);
+    let mut cmd = CommandBuilder::new(shell);
+    configure_utf8_shell_command(shell, &mut cmd);
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .context("Failed to spawn shell")?;
+    // Explicitly drop slave after spawning to release resources
+    drop(pair.slave);
+    log::debug!("Shell started with PID: {}", child.process_id().unwrap_or(0));
+    let mut reader = pair
+        .master
+        .try_clone_reader()
+        .context("Failed to get PTY reader")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    thread::spawn(move || {
+        let mut buf = vec![0u8; 4096];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if tx.send(buf[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+                Err(e) => {
+                    if e.kind() != std::io::ErrorKind::WouldBlock {
+                        log::error!("PTY read error: {}", e);
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+        }
+    });
+    Ok((pair.master, child, rx))
+}
+
 pub fn run_terminal_helper(args: &[String]) -> Result<()> {
     if args.len() < 5 {
         return Err(anyhow!(
@@ -854,37 +917,36 @@ pub fn run_terminal_helper(args: &[String]) -> Result<()> {
         pixel_height: 0,
     };
 
-    let pty_system = portable_pty::native_pty_system();
-    let pty_pair = pty_system.openpty(pty_size).context("Failed to open PTY")?;
-
+    // Portun: en algunos equipos PowerShell arranca pero no muestra nada (antivirus, directivas de la
+    // organización, un perfil que se queda esperando) y el técnico solo ve la pantalla en negro. Si en
+    // PORTUN_SHELL_WAIT_SECS no ha escrito nada, se cierra y se abre el Símbolo del sistema en su lugar.
     let shell = get_default_shell();
-    log::debug!("Using shell: {}", shell);
+    let mut first_output: Vec<u8> = Vec::new();
+    let (mut master, mut child, mut out_rx) = portun_spawn_shell(&shell, pty_size)?;
+    if !portun_is_cmd(&shell) {
+        match out_rx.recv_timeout(Duration::from_secs(PORTUN_SHELL_WAIT_SECS)) {
+            Ok(data) => first_output = data,
+            Err(_) => {
+                log::warn!(
+                    "Portun: {} no mostró nada en {} s; se abre el Símbolo del sistema",
+                    shell,
+                    PORTUN_SHELL_WAIT_SECS
+                );
+                let _ = child.kill();
+                let _ = child.wait();
+                let cmd_shell = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
+                let (m, c, r) = portun_spawn_shell(&cmd_shell, pty_size)?;
+                drop(std::mem::replace(&mut master, m));
+                child = c;
+                out_rx = r;
+            }
+        }
+    }
 
-    let mut cmd = CommandBuilder::new(&shell);
-    configure_utf8_shell_command(&shell, &mut cmd);
-    let mut child = pty_pair
-        .slave
-        .spawn_command(cmd)
-        .context("Failed to spawn shell")?;
+    let mut pty_writer = master.take_writer().context("Failed to get PTY writer")?;
 
-    // Explicitly drop slave after spawning to release resources
-    drop(pty_pair.slave);
-
-    let pid = child.process_id().unwrap_or(0);
-    log::debug!("Shell started with PID: {}", pid);
-
-    let mut pty_writer = pty_pair
-        .master
-        .take_writer()
-        .context("Failed to get PTY writer")?;
-
-    let mut pty_reader = pty_pair
-        .master
-        .try_clone_reader()
-        .context("Failed to get PTY reader")?;
-
-    // Wrap pty_pair.master in Arc<Mutex> for sharing with input thread (for resize).
-    let pty_master: Arc<Mutex<Box<dyn MasterPty + Send>>> = Arc::new(Mutex::new(pty_pair.master));
+    // Wrap the PTY master in Arc<Mutex> for sharing with input thread (for resize).
+    let pty_master: Arc<Mutex<Box<dyn MasterPty + Send>>> = Arc::new(Mutex::new(master));
 
     let exiting = Arc::new(AtomicBool::new(false));
 
@@ -990,33 +1052,31 @@ pub fn run_terminal_helper(args: &[String]) -> Result<()> {
     let exiting_clone = exiting.clone();
     let output_thread = thread::spawn(move || {
         let mut output_pipe = output_pipe;
-        let mut buf = vec![0u8; 4096];
+        // Portun: la salida llega por el canal del hilo lector (portun_spawn_shell); lo primero que
+        // escribió la consola mientras se esperaba va antes.
+        let mut pending = Some(first_output).filter(|d| !d.is_empty());
         loop {
             if exiting_clone.load(Ordering::SeqCst) {
                 break;
             }
-            match pty_reader.read(&mut buf) {
-                Ok(0) => {
-                    log::debug!("PTY EOF");
-                    break;
-                }
-                Ok(n) => {
-                    if let Err(e) = output_pipe.write_all(&buf[..n]) {
-                        log::error!("Output pipe write error: {}", e);
+            let data = match pending.take() {
+                Some(d) => d,
+                None => match out_rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(d) => d,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(_) => {
+                        log::debug!("PTY EOF");
                         break;
                     }
-                    if let Err(e) = output_pipe.flush() {
-                        log::error!("Output pipe flush error: {}", e);
-                        break;
-                    }
-                }
-                Err(e) => {
-                    if e.kind() != std::io::ErrorKind::WouldBlock {
-                        log::error!("PTY read error: {}", e);
-                        break;
-                    }
-                    thread::sleep(Duration::from_millis(10));
-                }
+                },
+            };
+            if let Err(e) = output_pipe.write_all(&data) {
+                log::error!("Output pipe write error: {}", e);
+                break;
+            }
+            if let Err(e) = output_pipe.flush() {
+                log::error!("Output pipe flush error: {}", e);
+                break;
             }
         }
         log::debug!("Output thread exiting");
