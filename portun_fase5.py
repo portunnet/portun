@@ -500,3 +500,21 @@ once(CMI,
                             } else if stop {
                                 ContextSend::set_is_stopped();
                             } else {''', 'Portun: el portapapeles de archivos es uno para todo el equipo')
+
+print('55. ventana de conexión del usuario: cerrarla la minimiza (la sesión sigue; se corta con «Desconectar»)')
+SP = 'flutter/lib/desktop/pages/server_page.dart'
+once(SP,
+'''  Future<bool> handleWindowCloseButton() async {
+    var tabController = gFFI.serverModel.tabController;
+    final connLength = tabController.length;
+''',
+'''  Future<bool> handleWindowCloseButton() async {
+    var tabController = gFFI.serverModel.tabController;
+    final connLength = tabController.length;
+    // Portun: con conexiones abiertas, la X solo minimiza la ventana. Así un clic sin querer del
+    // usuario no corta la ayuda; para terminar está el botón «Desconectar» de cada conexión.
+    if (connLength > 0) {
+      await windowManager.minimize();
+      return false;
+    }
+''', 'Portun: con conexiones abiertas, la X solo minimiza')

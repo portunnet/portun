@@ -337,6 +337,12 @@ class ConnectionManagerState extends State<ConnectionManager>
   Future<bool> handleWindowCloseButton() async {
     var tabController = gFFI.serverModel.tabController;
     final connLength = tabController.length;
+    // Portun: con conexiones abiertas, la X solo minimiza la ventana. Así un clic sin querer del
+    // usuario no corta la ayuda; para terminar está el botón «Desconectar» de cada conexión.
+    if (connLength > 0) {
+      await windowManager.minimize();
+      return false;
+    }
     if (connLength <= 1) {
       _cmClosedByOperator = true;
       windowManager.close();

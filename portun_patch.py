@@ -29,6 +29,7 @@ Qué cambia:
   52. Sin consultas a api.rustdesk.com para buscar actualizaciones.
   53. Terminal: si PowerShell no muestra nada en 10 s, se abre el Símbolo del sistema.
   54. Copiar y pegar archivos con varias conexiones a la vez (una del cliente web no lo apaga).
+  55. La X de la ventana de conexión del usuario la minimiza en vez de cortar la sesión.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -67,7 +68,7 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
            'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
            '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock',
-           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs', 'src/ui_cm_interface.rs']
+           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs', 'src/ui_cm_interface.rs', 'flutter/lib/desktop/pages/server_page.dart']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -767,7 +768,7 @@ head = sin_comentarios(head)
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
 # Versión propia de Portun. Debe quedar por encima de las comprobaciones de versión del código
 # («la otra parte tiene 1.5.1 o más»): con una versión menor, dos equipos con Portun se apagarían funciones.
-PORTUN_VERSION = '2.0.2'
+PORTUN_VERSION = '2.0.3'
 NOMBRES = [
     ('VERSION: "1.5.5"\n', f'VERSION: "{PORTUN_VERSION}"\n'),
     ('      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine\n'
@@ -819,7 +820,7 @@ for p, old, new in (
         ('libs/portable/Cargo.toml', '\nversion = "1.5.5"\n', f'\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun"\nversion = "1.5.5"\n', f'name = "portun"\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun-empaquetador"\nversion = "1.5.5"\n', f'name = "portun-empaquetador"\nversion = "{PORTUN_VERSION}"\n'),
-        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+76\n')):
+        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+77\n')):
     s = (root / p).read_bytes().decode('utf-8')   # sin traducir los finales de línea (pubspec.yaml usa CRLF)
     crlf = '\r\n' in s
     t = s.replace('\r\n', '\n')
