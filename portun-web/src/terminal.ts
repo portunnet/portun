@@ -29,6 +29,7 @@ export class RemoteTerminal {
   private ro: ResizeObserver;
 
   private s: Session | null = null;
+  private waiting: ReturnType<typeof setTimeout> | null = null;   // aviso mientras la consola del equipo no escribe nada
 
   constructor(box: HTMLElement, private onInfo: (t: string) => void) {
     this.term = new Terminal({
@@ -59,12 +60,17 @@ export class RemoteTerminal {
     if (r.opened) {
       if (!r.opened.success) { this.onInfo(`No se pudo abrir la terminal: ${r.opened.message || 'el equipo la rechazó'}`); return; }
       this.opened = true;
-      this.onInfo('');
+      // la consola del equipo puede tardar unos segundos en escribir (y, si PowerShell no responde, el
+      // equipo abre el Símbolo del sistema a los 10 s): hasta el primer texto se dice qué pasa.
+      this.onInfo('Esperando a la consola del equipo…');
+      this.waiting = setTimeout(() => this.onInfo('La consola del equipo tarda en responder; si PowerShell no arranca, se abrirá el Símbolo del sistema.'), 4000);
       this.term.focus();
     } else if (r.data) {
       const d: Uint8Array = r.data.data ?? new Uint8Array(0);
+      this.stopWaiting();
       this.term.write(r.data.compressed ? zstd(d) : d);
     } else if (r.closed) {
+      this.stopWaiting(false);
       this.opened = false;
       this.term.write(`\r\n\x1b[90m[la terminal se cerró${r.closed.exit_code ? ` · código ${r.closed.exit_code}` : ''}]\x1b[0m\r\n`);
       this.onInfo('La terminal se cerró.');
@@ -73,7 +79,15 @@ export class RemoteTerminal {
     }
   }
 
+  private stopWaiting(clear = true) {
+    if (this.waiting === null) return;
+    clearTimeout(this.waiting);
+    this.waiting = null;
+    if (clear) this.onInfo('');
+  }
+
   close() {
+    this.stopWaiting(false);
     if (this.opened) this.s?.send({ terminal_action: { close: { terminal_id: TID } } });
     this.opened = false;
     this.ro.disconnect();
