@@ -272,3 +272,18 @@ for p, m in (('.github/workflows/flutter-build.yml', 'terceros/flutter-engine-wi
              ('.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'cd terceros/TempTopMostWindow'),
              ('src/privacy_mode/win_topmost_window.rs', '"PortunPrivacyWindowClass"')):
     if m not in rd(p): sys.exit(f'ERROR: {p}: no se pudo aplicar el paso 50/51 (cambió el código de origen). Revisar a mano.')
+
+print('52. sin consultas a api.rustdesk.com: la búsqueda de actualizaciones de RustDesk no aplica a Portun')
+CS = 'src/common.rs'
+s52 = rd(CS)
+if 'Portun: no consulta las versiones de RustDesk' not in s52:
+    a = 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n'
+    if s52.count(a) != 1: sys.exit(f'ERROR: {CS}: no encuentro do_check_software_update. Revisar a mano.')
+    wr(CS, s52.replace(a, a + '''    // Portun: no consulta las versiones de RustDesk (api.rustdesk.com); no son las de Portun
+    // y la consulta enviaría datos del equipo a un servidor ajeno.
+    if crate::is_custom_client() {
+        clear_software_update_url();
+        return Ok(());
+    }
+'''))
+    print(f'  cambiado: {CS}')

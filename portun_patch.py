@@ -26,6 +26,7 @@ Qué cambia:
   50-51. Dependencias de la compilación desde terceros/ (motor de Flutter, controlador de pantalla
      virtual y TempTopMostWindow, copiados a este repositorio) y ventana «PortunPrivacyWindow».
   Versión propia de Portun (PORTUN_VERSION, 2.0.0) en Cargo, Flutter y el flujo de compilación.
+  52. Sin consultas a api.rustdesk.com para buscar actualizaciones.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
