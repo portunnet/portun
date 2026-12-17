@@ -649,6 +649,10 @@ Future<void> portunAskHelp(BuildContext context) async {
         ),
         actions: [
           TextButton(
+            onPressed: sending ? null : () => portunMyTickets(ctx),
+            child: Text(portunT('Mis pedidos', 'My requests')),
+          ),
+          TextButton(
             onPressed: sending ? null : () => Navigator.of(ctx).pop(),
             child: Text(portunT('Cancelar', 'Cancel')),
           ),
@@ -666,6 +670,112 @@ Future<void> portunAskHelp(BuildContext context) async {
   description.dispose();
   name.dispose();
   contact.dispose();
+}
+
+// Portun: «Mis pedidos». El servicio consulta la consola (ID + uuid) y deja el resultado en las opciones.
+Future<String> _portunQueryTickets() async {
+  final before = await bind.mainGetOption(key: 'portun-tickets-result');
+  await bind.mainSetOption(
+      key: 'portun-tickets-query',
+      value: DateTime.now().millisecondsSinceEpoch.toString());
+  for (var i = 0; i < 20; i++) {
+    await Future.delayed(const Duration(seconds: 1));
+    final r = await bind.mainGetOption(key: 'portun-tickets-result');
+    if (r.isNotEmpty && r != before) return r;
+  }
+  return '';
+}
+
+String _portunWhen(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+}
+
+const _portunStatus = {
+  'open': ['Abierto', 'Open'],
+  'in_progress': ['En curso', 'In progress'],
+  'closed': ['Cerrado', 'Closed'],
+};
+
+Widget _portunTicketsBody(BuildContext ctx, String r) {
+  final sp = r.indexOf(' ');
+  final rest = sp < 0 ? '' : r.substring(sp + 1);
+  List<dynamic>? list;
+  String? error;
+  if (rest.startsWith('ok ')) {
+    try {
+      list = jsonDecode(rest.substring(3)) as List<dynamic>;
+    } catch (_) {
+      error = portunT('Respuesta no válida.', 'Invalid response.');
+    }
+  } else if (rest.startsWith('error ')) {
+    error = rest.substring(6);
+  } else {
+    error = portunT('El servicio de Portun no respondió. Inténtelo de nuevo.',
+        'The Portun service did not respond. Please try again.');
+  }
+  if (error != null || list == null) {
+    return Text(error ?? '',
+        style: TextStyle(color: Theme.of(ctx).colorScheme.error));
+  }
+  if (list.isEmpty) {
+    return Text(
+        portunT('No tiene pedidos recientes.', 'You have no recent requests.'));
+  }
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 360),
+    child: ListView(
+      shrinkWrap: true,
+      children: list.map((k) {
+        final m = k as Map<String, dynamic>;
+        final code = (m['status'] ?? '').toString();
+        final st = _portunStatus[code] ?? [code, code];
+        final who = (m['technician'] ?? '').toString();
+        final sub = [
+          portunT(st[0], st[1]),
+          if (who.isNotEmpty) portunT('Lo atiende $who', 'Handled by $who'),
+          _portunWhen((m['updated_at'] ?? '').toString()),
+        ].where((x) => x.isNotEmpty).join(' · ');
+        return ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+              code == 'closed' ? Icons.check_circle_outline : Icons.schedule,
+              size: 20),
+          title: Text('#${m['number']} · ${m['subject']}'),
+          subtitle: Text(sub),
+        );
+      }).toList(),
+    ),
+  );
+}
+
+Future<void> portunMyTickets(BuildContext context) async {
+  final query = _portunQueryTickets();
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(portunT('Mis pedidos', 'My requests')),
+      content: SizedBox(
+        width: 440,
+        child: FutureBuilder<String>(
+          future: query,
+          builder: (ctx, snap) => snap.hasData
+              ? _portunTicketsBody(ctx, snap.data!)
+              : const SizedBox(
+                  height: 80, child: Center(child: CircularProgressIndicator())),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(portunT('Cerrar', 'Close')),
+        ),
+      ],
+    ),
+  );
 }
 """
 HF = 'flutter/lib/common/widgets/portun_help.dart'
@@ -720,3 +830,30 @@ once('src/hbbs_http/sync.rs',
                     Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
                 }
 """, 'portun-ticket-result')
+
+print('58. «Mis pedidos»: el usuario ve el estado de sus tickets (diálogo «Pedir ayuda»)')
+# El diálogo está en portun_help.dart (paso 57). Aquí, el servicio: consulta la consola con el ID y el uuid.
+once('src/hbbs_http/sync.rs',
+"""                    Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+""",
+"""                    Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+                // Portun: «Mis pedidos». La pantalla pide el estado de los tickets de este equipo.
+                if !Config::get_option("portun-tickets-query").is_empty() {
+                    Config::set_option("portun-tickets-query".to_owned(), "".to_owned());
+                    let body = serde_json::json!({ "id": id.as_str(), "uuid": crate::encode64(hbb_common::get_uuid()) });
+                    let result = match crate::post_request(url.replace("heartbeat", "portun_ticket_status"), body.to_string(), "").await {
+                        Ok(x) => match serde_json::from_str::<serde_json::Value>(&x) {
+                            Ok(v) if v["tickets"].is_array() => format!("ok {}", v["tickets"]),
+                            Ok(v) if v["error"].is_string() => format!("error {}", v["error"].as_str().unwrap_or_default()),
+                            _ => "error La consola no respondió como se esperaba.".to_owned(),
+                        },
+                        Err(e) => {
+                            log::warn!("Portun: mis pedidos: {e}");
+                            "error No se pudo conectar con la consola de soporte.".to_owned()
+                        }
+                    };
+                    Config::set_option("portun-tickets-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
+""", 'portun-tickets-result')

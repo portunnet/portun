@@ -156,6 +156,23 @@ async fn start_hbbs_sync_async() {
                     log::info!("Portun: pedir ayuda: {}", result.chars().take(120).collect::<String>());
                     Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
                 }
+                // Portun: «Mis pedidos». La pantalla pide el estado de los tickets de este equipo.
+                if !Config::get_option("portun-tickets-query").is_empty() {
+                    Config::set_option("portun-tickets-query".to_owned(), "".to_owned());
+                    let body = serde_json::json!({ "id": id.as_str(), "uuid": crate::encode64(hbb_common::get_uuid()) });
+                    let result = match crate::post_request(url.replace("heartbeat", "portun_ticket_status"), body.to_string(), "").await {
+                        Ok(x) => match serde_json::from_str::<serde_json::Value>(&x) {
+                            Ok(v) if v["tickets"].is_array() => format!("ok {}", v["tickets"]),
+                            Ok(v) if v["error"].is_string() => format!("error {}", v["error"].as_str().unwrap_or_default()),
+                            _ => "error La consola no respondió como se esperaba.".to_owned(),
+                        },
+                        Err(e) => {
+                            log::warn!("Portun: mis pedidos: {e}");
+                            "error No se pudo conectar con la consola de soporte.".to_owned()
+                        }
+                    };
+                    Config::set_option("portun-tickets-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
                 let conns = Connection::alive_conns();
                 if info_uploaded.uploaded && (url != info_uploaded.url || id != info_uploaded.id) {
                     info_uploaded.uploaded = false;

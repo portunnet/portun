@@ -32,6 +32,7 @@ Qué cambia:
   55. La X de la ventana de conexión del usuario la minimiza en vez de cortar la sesión.
   56. Bloquear el equipo al terminar la sesión cuando la estrategia de la consola lo impone.
   57. «Pedir ayuda» en la pantalla principal: abre un ticket en la consola de soporte.
+  58. «Mis pedidos»: el usuario ve el estado de sus tickets (diálogo «Pedir ayuda»).
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
