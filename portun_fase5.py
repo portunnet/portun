@@ -738,6 +738,7 @@ Widget _portunTicketsBody(BuildContext ctx, String r) {
           if (who.isNotEmpty) portunT('Lo atiende $who', 'Handled by $who'),
           _portunWhen((m['updated_at'] ?? '').toString()),
         ].where((x) => x.isNotEmpty).join(' · ');
+        final reply = (m['reply'] ?? '').toString().trim();
         return ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
@@ -745,7 +746,36 @@ Widget _portunTicketsBody(BuildContext ctx, String r) {
               code == 'closed' ? Icons.check_circle_outline : Icons.schedule,
               size: 20),
           title: Text('#${m['number']} · ${m['subject']}'),
-          subtitle: Text(sub),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(sub),
+              // Portun: última respuesta del equipo de soporte (los comentarios internos no llegan aquí)
+              if (reply.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          portunT('Respuesta de soporte', 'Support reply') +
+                              (_portunWhen((m['reply_at'] ?? '').toString()).isEmpty
+                                  ? ''
+                                  : ' · ${_portunWhen((m['reply_at'] ?? '').toString())}'),
+                          style: Theme.of(ctx).textTheme.labelSmall),
+                      const SizedBox(height: 2),
+                      SelectableText(reply),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         );
       }).toList(),
     ),
@@ -831,7 +861,7 @@ once('src/hbbs_http/sync.rs',
                 }
 """, 'portun-ticket-result')
 
-print('58. «Mis pedidos»: el usuario ve el estado de sus tickets (diálogo «Pedir ayuda»)')
+print('58. «Mis pedidos»: el usuario ve el estado de sus tickets y la última respuesta de soporte (diálogo «Pedir ayuda»)')
 # El diálogo está en portun_help.dart (paso 57). Aquí, el servicio: consulta la consola con el ID y el uuid.
 once('src/hbbs_http/sync.rs',
 """                    Config::set_option("portun-ticket-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
