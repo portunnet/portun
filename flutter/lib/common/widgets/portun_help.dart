@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
 
 Future<void> portunAskHelp(BuildContext context) async {
   final subject = TextEditingController();
@@ -13,6 +14,7 @@ Future<void> portunAskHelp(BuildContext context) async {
   final contact = TextEditingController();
   String? error;
   var sending = false;
+  var shot = false; // Portun: adjuntar una captura de la pantalla (desmarcado por defecto)
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -29,6 +31,8 @@ Future<void> portunAskHelp(BuildContext context) async {
           error = null;
         });
         final before = await bind.mainGetOption(key: 'portun-ticket-result');
+        // con captura: el programa se aparta para no tapar lo que el usuario quiere mostrar
+        if (shot) await windowManager.minimize();
         await bind.mainSetOption(
             key: 'portun-ticket',
             value: jsonEncode({
@@ -36,11 +40,19 @@ Future<void> portunAskHelp(BuildContext context) async {
               'description': description.text.trim(),
               'name': name.text.trim(),
               'contact': contact.text.trim(),
+              'screenshot': shot,
             }));
-        for (var i = 0; i < 40; i++) {
+        Future<void> back() async {
+          if (shot) {
+            await windowManager.restore();
+            await windowManager.focus();
+          }
+        }
+        for (var i = 0; i < 60; i++) {
           await Future.delayed(const Duration(seconds: 1));
           final r = await bind.mainGetOption(key: 'portun-ticket-result');
           if (r.isEmpty || r == before) continue;
+          await back();
           final parts = r.split(' ');
           if (parts.length >= 3 && parts[1] == 'ok') {
             if (ctx.mounted) Navigator.of(ctx).pop();
@@ -57,6 +69,7 @@ Future<void> portunAskHelp(BuildContext context) async {
           });
           return;
         }
+        await back();
         setState(() {
           sending = false;
           error = portunT('El servicio de Portun no respondió. Inténtelo de nuevo.',
@@ -98,6 +111,18 @@ Future<void> portunAskHelp(BuildContext context) async {
                 field(contact,
                     portunT('Teléfono, anexo o correo', 'Phone or email'),
                     max: 200),
+                CheckboxListTile(
+                  value: shot,
+                  onChanged: sending ? null : (v) => setState(() => shot = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(portunT('Adjuntar una captura de mi pantalla',
+                      'Attach a screenshot of my screen')),
+                  subtitle: Text(portunT(
+                      'La ven solo los técnicos de soporte. Cierre antes lo que no quiera mostrar.',
+                      'Only support technicians see it. Close anything you do not want to show first.')),
+                ),
                 if (error != null)
                   Text(error!,
                       style: TextStyle(color: Theme.of(ctx).colorScheme.error)),

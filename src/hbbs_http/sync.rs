@@ -99,6 +99,59 @@ impl InfoUploaded {
 
 #[cfg(not(any(target_os = "ios")))]
 #[tokio::main(flavor = "current_thread")]
+/// Portun: captura de toda la pantalla del usuario para «Pedir ayuda» (JPEG, 1600 px de ancho como máximo).
+/// La hace PowerShell en la sesión del usuario; escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.
+#[cfg(windows)]
+const PORTUN_CAPTURE_PS: &str = r#"$ErrorActionPreference='Stop'
+Add-Type -Name D -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[void][P.D]::SetProcessDPIAware()
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+$b=[System.Windows.Forms.SystemInformation]::VirtualScreen
+$s=New-Object System.Drawing.Bitmap $b.Width,$b.Height
+$g=[System.Drawing.Graphics]::FromImage($s);$g.CopyFromScreen($b.Left,$b.Top,0,0,$s.Size);$g.Dispose()
+$w=[Math]::Min(1600,$b.Width);$h=[int]($b.Height*$w/$b.Width)
+$o=New-Object System.Drawing.Bitmap $s,$w,$h
+$e=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|Where-Object{$_.MimeType -eq 'image/jpeg'}
+$p=New-Object System.Drawing.Imaging.EncoderParameters 1
+$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality),([long]70)
+$o.Save('__PATH__.tmp',$e,$p);$o.Dispose();$s.Dispose()
+Move-Item -Force '__PATH__.tmp' '__PATH__'"#;
+
+#[cfg(windows)]
+async fn portun_capture_screen() -> Option<Vec<u8>> {
+    let path = format!("C:\\Users\\Public\\portun-captura-{}.jpg", hbb_common::get_time());
+    let script = PORTUN_CAPTURE_PS.replace("__PATH__", &path);
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let enc = crate::encode64(utf16);
+    let ps = format!(
+        "{}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned())
+    );
+    let args = vec!["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc];
+    if let Err(e) = crate::platform::run_exe_in_cur_session(&ps, args, false) {
+        log::warn!("Portun: captura: {e}");
+        return None;
+    }
+    let mut shot = None;
+    for _ in 0..40 {
+        hbb_common::sleep(0.5).await;
+        if let Ok(b) = std::fs::read(&path) {
+            if b.len() > 3 && b.len() <= 1_000_000 && b[0] == 0xFF && b[1] == 0xD8 {
+                shot = Some(b);
+            } else {
+                log::warn!("Portun: captura descartada ({} bytes)", b.len());
+            }
+            break;
+        }
+    }
+    std::fs::remove_file(&path).ok();
+    std::fs::remove_file(format!("{path}.tmp")).ok();
+    if shot.is_none() {
+        log::warn!("Portun: no se pudo hacer la captura de pantalla");
+    }
+    shot
+}
+
 async fn start_hbbs_sync_async() {
     let mut interval = crate::rustdesk_interval(tokio::time::interval_at(
         Instant::now() + TIME_CONN,
@@ -139,6 +192,20 @@ async fn start_hbbs_sync_async() {
                         Ok(mut body) if body.is_object() => {
                             body["id"] = serde_json::json!(id.as_str());
                             body["uuid"] = serde_json::json!(crate::encode64(hbb_common::get_uuid()));
+                            // Portun: captura de pantalla, solo si el usuario marcó la casilla
+                            if body["screenshot"] == serde_json::json!(true) {
+                                #[cfg(windows)]
+                                {
+                                    body["screenshot"] = match portun_capture_screen().await {
+                                        Some(b) => serde_json::json!(crate::encode64(b)),
+                                        None => serde_json::Value::Null,
+                                    };
+                                }
+                                #[cfg(not(windows))]
+                                {
+                                    body["screenshot"] = serde_json::Value::Null;
+                                }
+                            }
                             match crate::post_request(url.replace("heartbeat", "portun_ticket"), body.to_string(), "").await {
                                 Ok(x) => match serde_json::from_str::<serde_json::Value>(&x) {
                                     Ok(v) if v["number"].is_u64() => format!("ok {}", v["number"]),

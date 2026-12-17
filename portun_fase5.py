@@ -547,6 +547,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
 
 Future<void> portunAskHelp(BuildContext context) async {
   final subject = TextEditingController();
@@ -555,6 +556,7 @@ Future<void> portunAskHelp(BuildContext context) async {
   final contact = TextEditingController();
   String? error;
   var sending = false;
+  var shot = false; // Portun: adjuntar una captura de la pantalla (desmarcado por defecto)
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -571,6 +573,8 @@ Future<void> portunAskHelp(BuildContext context) async {
           error = null;
         });
         final before = await bind.mainGetOption(key: 'portun-ticket-result');
+        // con captura: el programa se aparta para no tapar lo que el usuario quiere mostrar
+        if (shot) await windowManager.minimize();
         await bind.mainSetOption(
             key: 'portun-ticket',
             value: jsonEncode({
@@ -578,11 +582,19 @@ Future<void> portunAskHelp(BuildContext context) async {
               'description': description.text.trim(),
               'name': name.text.trim(),
               'contact': contact.text.trim(),
+              'screenshot': shot,
             }));
-        for (var i = 0; i < 40; i++) {
+        Future<void> back() async {
+          if (shot) {
+            await windowManager.restore();
+            await windowManager.focus();
+          }
+        }
+        for (var i = 0; i < 60; i++) {
           await Future.delayed(const Duration(seconds: 1));
           final r = await bind.mainGetOption(key: 'portun-ticket-result');
           if (r.isEmpty || r == before) continue;
+          await back();
           final parts = r.split(' ');
           if (parts.length >= 3 && parts[1] == 'ok') {
             if (ctx.mounted) Navigator.of(ctx).pop();
@@ -599,6 +611,7 @@ Future<void> portunAskHelp(BuildContext context) async {
           });
           return;
         }
+        await back();
         setState(() {
           sending = false;
           error = portunT('El servicio de Portun no respondió. Inténtelo de nuevo.',
@@ -640,6 +653,18 @@ Future<void> portunAskHelp(BuildContext context) async {
                 field(contact,
                     portunT('Teléfono, anexo o correo', 'Phone or email'),
                     max: 200),
+                CheckboxListTile(
+                  value: shot,
+                  onChanged: sending ? null : (v) => setState(() => shot = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(portunT('Adjuntar una captura de mi pantalla',
+                      'Attach a screenshot of my screen')),
+                  subtitle: Text(portunT(
+                      'La ven solo los técnicos de soporte. Cierre antes lo que no quiera mostrar.',
+                      'Only support technicians see it. Close anything you do not want to show first.')),
+                ),
                 if (error != null)
                   Text(error!,
                       style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
@@ -887,3 +912,7 @@ once('src/hbbs_http/sync.rs',
                     Config::set_option("portun-tickets-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
                 }
 """, 'portun-tickets-result')
+
+print('59. «Pedir ayuda»: captura de pantalla opcional (casilla desmarcada por defecto)')
+once('src/hbbs_http/sync.rs', 'async fn start_hbbs_sync_async() {\n', '/// Portun: captura de toda la pantalla del usuario para «Pedir ayuda» (JPEG, 1600 px de ancho como máximo).\n/// La hace PowerShell en la sesión del usuario; escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.\n#[cfg(windows)]\nconst PORTUN_CAPTURE_PS: &str = r#"$ErrorActionPreference=\'Stop\'\nAdd-Type -Name D -Namespace P -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();\'\n[void][P.D]::SetProcessDPIAware()\nAdd-Type -AssemblyName System.Windows.Forms,System.Drawing\n$b=[System.Windows.Forms.SystemInformation]::VirtualScreen\n$s=New-Object System.Drawing.Bitmap $b.Width,$b.Height\n$g=[System.Drawing.Graphics]::FromImage($s);$g.CopyFromScreen($b.Left,$b.Top,0,0,$s.Size);$g.Dispose()\n$w=[Math]::Min(1600,$b.Width);$h=[int]($b.Height*$w/$b.Width)\n$o=New-Object System.Drawing.Bitmap $s,$w,$h\n$e=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|Where-Object{$_.MimeType -eq \'image/jpeg\'}\n$p=New-Object System.Drawing.Imaging.EncoderParameters 1\n$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality),([long]70)\n$o.Save(\'__PATH__.tmp\',$e,$p);$o.Dispose();$s.Dispose()\nMove-Item -Force \'__PATH__.tmp\' \'__PATH__\'"#;\n\n#[cfg(windows)]\nasync fn portun_capture_screen() -> Option<Vec<u8>> {\n    let path = format!("C:\\\\Users\\\\Public\\\\portun-captura-{}.jpg", hbb_common::get_time());\n    let script = PORTUN_CAPTURE_PS.replace("__PATH__", &path);\n    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();\n    let enc = crate::encode64(utf16);\n    let ps = format!(\n        "{}\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",\n        std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\\\Windows".to_owned())\n    );\n    let args = vec!["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc];\n    if let Err(e) = crate::platform::run_exe_in_cur_session(&ps, args, false) {\n        log::warn!("Portun: captura: {e}");\n        return None;\n    }\n    let mut shot = None;\n    for _ in 0..40 {\n        hbb_common::sleep(0.5).await;\n        if let Ok(b) = std::fs::read(&path) {\n            if b.len() > 3 && b.len() <= 1_000_000 && b[0] == 0xFF && b[1] == 0xD8 {\n                shot = Some(b);\n            } else {\n                log::warn!("Portun: captura descartada ({} bytes)", b.len());\n            }\n            break;\n        }\n    }\n    std::fs::remove_file(&path).ok();\n    std::fs::remove_file(format!("{path}.tmp")).ok();\n    if shot.is_none() {\n        log::warn!("Portun: no se pudo hacer la captura de pantalla");\n    }\n    shot\n}\n\nasync fn start_hbbs_sync_async() {\n', 'portun_capture_screen() -> Option')
+once('src/hbbs_http/sync.rs', '                            body["uuid"] = serde_json::json!(crate::encode64(hbb_common::get_uuid()));\n', '                            body["uuid"] = serde_json::json!(crate::encode64(hbb_common::get_uuid()));\n                            // Portun: captura de pantalla, solo si el usuario marcó la casilla\n                            if body["screenshot"] == serde_json::json!(true) {\n                                #[cfg(windows)]\n                                {\n                                    body["screenshot"] = match portun_capture_screen().await {\n                                        Some(b) => serde_json::json!(crate::encode64(b)),\n                                        None => serde_json::Value::Null,\n                                    };\n                                }\n                                #[cfg(not(windows))]\n                                {\n                                    body["screenshot"] = serde_json::Value::Null;\n                                }\n                            }\n', 'solo si el usuario marcó la casilla')
