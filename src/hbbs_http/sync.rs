@@ -97,8 +97,6 @@ impl InfoUploaded {
     }
 }
 
-#[cfg(not(any(target_os = "ios")))]
-#[tokio::main(flavor = "current_thread")]
 /// Portun: captura de toda la pantalla del usuario para «Pedir ayuda» (JPEG, 1600 px de ancho como máximo).
 /// La hace PowerShell en la sesión del usuario; escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.
 #[cfg(windows)]
@@ -152,6 +150,8 @@ async fn portun_capture_screen() -> Option<Vec<u8>> {
     shot
 }
 
+#[cfg(not(any(target_os = "ios")))]
+#[tokio::main(flavor = "current_thread")]
 async fn start_hbbs_sync_async() {
     let mut interval = crate::rustdesk_interval(tokio::time::interval_at(
         Instant::now() + TIME_CONN,
