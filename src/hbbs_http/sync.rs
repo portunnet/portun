@@ -98,9 +98,12 @@ impl InfoUploaded {
 }
 
 /// Portun: captura de toda la pantalla del usuario para «Pedir ayuda» (JPEG, 1600 px de ancho como máximo).
-/// La hace PowerShell en la sesión del usuario; escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.
+/// La hace PowerShell en la sesión del usuario con un script guardado junto al programa (la ruta de salida va
+/// como argumento); escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.
+/// La orden debe quedar corta: el lanzador de procesos en la sesión del usuario solo admite MAX_PATH (260) caracteres.
 #[cfg(windows)]
 const PORTUN_CAPTURE_PS: &str = r#"$ErrorActionPreference='Stop'
+$out=$args[0]
 Add-Type -Name D -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [void][P.D]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -112,28 +115,72 @@ $o=New-Object System.Drawing.Bitmap $s,$w,$h
 $e=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|Where-Object{$_.MimeType -eq 'image/jpeg'}
 $p=New-Object System.Drawing.Imaging.EncoderParameters 1
 $p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality),([long]70)
-$o.Save('__PATH__.tmp',$e,$p);$o.Dispose();$s.Dispose()
-Move-Item -Force '__PATH__.tmp' '__PATH__'"#;
+$o.Save("$out.tmp",$e,$p);$o.Dispose();$s.Dispose()
+Move-Item -Force "$out.tmp" $out
+"#;
 
 #[cfg(windows)]
 async fn portun_capture_screen() -> Option<Vec<u8>> {
-    let path = format!("C:\\Users\\Public\\portun-captura-{}.jpg", hbb_common::get_time());
-    let script = PORTUN_CAPTURE_PS.replace("__PATH__", &path);
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let enc = crate::encode64(utf16);
+    let shot = portun_capture_screen_inner().await;
+    if shot.is_none() {
+        log::warn!("Portun: no se pudo hacer la captura de pantalla");
+    }
+    shot
+}
+
+#[cfg(windows)]
+async fn portun_capture_screen_inner() -> Option<Vec<u8>> {
+    let root = crate::platform::is_root();
+    // El script: con el servicio, junto al programa instalado (solo administradores pueden cambiarlo);
+    // sin servicio (portátil), en la carpeta temporal del usuario.
+    let dir = if root {
+        std::env::current_exe().ok()?.parent()?.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    };
+    let script = dir.join("portun-captura.ps1");
+    if std::fs::read_to_string(&script).ok().as_deref() != Some(PORTUN_CAPTURE_PS) {
+        if let Err(e) = std::fs::write(&script, PORTUN_CAPTURE_PS) {
+            log::warn!("Portun: captura: no se pudo escribir el script: {e}");
+            return None;
+        }
+    }
+    let out = if root {
+        format!("C:\\Users\\Public\\portun-{}.jpg", hbb_common::get_time())
+    } else {
+        std::env::temp_dir().join(format!("portun-{}.jpg", hbb_common::get_time())).to_string_lossy().into_owned()
+    };
     let ps = format!(
         "{}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
         std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned())
     );
-    let args = vec!["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc];
-    if let Err(e) = crate::platform::run_exe_in_cur_session(&ps, args, false) {
-        log::warn!("Portun: captura: {e}");
-        return None;
+    let script = script.to_string_lossy().into_owned();
+    const FLAGS: [&str; 7] = ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"];
+    if root {
+        let quoted = format!("\"{script}\"");
+        let mut args = FLAGS.to_vec();
+        args.push(&quoted);
+        args.push(&out);
+        let len = ps.len() + 3 + args.iter().map(|a| a.len() + 1).sum::<usize>();
+        if len >= 260 {
+            log::warn!("Portun: captura: la orden es demasiado larga ({len} caracteres)");
+            return None;
+        }
+        if let Err(e) = crate::platform::run_exe_in_cur_session(&ps, args, false) {
+            log::warn!("Portun: captura: {e}");
+            return None;
+        }
+    } else {
+        use std::os::windows::process::CommandExt;
+        if let Err(e) = std::process::Command::new(&ps).args(FLAGS).arg(&script).arg(&out).creation_flags(0x0800_0000).spawn() {
+            log::warn!("Portun: captura: {e}");
+            return None;
+        }
     }
     let mut shot = None;
     for _ in 0..40 {
         hbb_common::sleep(0.5).await;
-        if let Ok(b) = std::fs::read(&path) {
+        if let Ok(b) = std::fs::read(&out) {
             if b.len() > 3 && b.len() <= 1_000_000 && b[0] == 0xFF && b[1] == 0xD8 {
                 shot = Some(b);
             } else {
@@ -142,11 +189,8 @@ async fn portun_capture_screen() -> Option<Vec<u8>> {
             break;
         }
     }
-    std::fs::remove_file(&path).ok();
-    std::fs::remove_file(format!("{path}.tmp")).ok();
-    if shot.is_none() {
-        log::warn!("Portun: no se pudo hacer la captura de pantalla");
-    }
+    std::fs::remove_file(&out).ok();
+    std::fs::remove_file(format!("{out}.tmp")).ok();
     shot
 }
 
