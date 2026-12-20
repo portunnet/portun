@@ -100,10 +100,12 @@ impl InfoUploaded {
 /// Portun: captura de toda la pantalla del usuario para «Pedir ayuda» (JPEG, 1600 px de ancho como máximo).
 /// La hace PowerShell en la sesión del usuario con un script guardado junto al programa (la ruta de salida va
 /// como argumento); escribe a un .tmp y lo renombra al terminar. Sin sesión o con error: nada.
+/// Si falla, el script deja el motivo en <salida>.err y el servicio lo anota en su registro.
 /// La orden debe quedar corta: el lanzador de procesos en la sesión del usuario solo admite MAX_PATH (260) caracteres.
 #[cfg(windows)]
 const PORTUN_CAPTURE_PS: &str = r#"$ErrorActionPreference='Stop'
 $out=$args[0]
+trap { Set-Content -Path "$out.err" -Value ($_ | Out-String) -Encoding UTF8; exit 1 }
 Add-Type -Name D -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [void][P.D]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -177,9 +179,17 @@ async fn portun_capture_screen_inner() -> Option<Vec<u8>> {
             return None;
         }
     }
+    log::info!("Portun: captura: lanzada");
+    let t0 = std::time::Instant::now();
+    let err = format!("{out}.err");
     let mut shot = None;
-    for _ in 0..40 {
+    // hasta 40 s (la pantalla espera 60): en un equipo lento, la primera vez PowerShell tarda en cargar
+    for _ in 0..80 {
         hbb_common::sleep(0.5).await;
+        if let Ok(e) = std::fs::read_to_string(&err) {
+            log::warn!("Portun: captura: error de PowerShell: {}", e.trim().chars().take(600).collect::<String>());
+            break;
+        }
         if let Ok(b) = std::fs::read(&out) {
             if b.len() > 3 && b.len() <= 1_000_000 && b[0] == 0xFF && b[1] == 0xD8 {
                 shot = Some(b);
@@ -189,8 +199,17 @@ async fn portun_capture_screen_inner() -> Option<Vec<u8>> {
             break;
         }
     }
+    match &shot {
+        Some(b) => log::info!("Portun: captura: {} bytes en {:.1} s", b.len(), t0.elapsed().as_secs_f32()),
+        None => log::warn!(
+            "Portun: captura: sin imagen tras {:.1} s (archivo temporal: {})",
+            t0.elapsed().as_secs_f32(),
+            if std::path::Path::new(&format!("{out}.tmp")).exists() { "sí" } else { "no" }
+        ),
+    }
     std::fs::remove_file(&out).ok();
     std::fs::remove_file(format!("{out}.tmp")).ok();
+    std::fs::remove_file(&err).ok();
     shot
 }
 
