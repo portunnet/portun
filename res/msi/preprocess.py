@@ -98,7 +98,7 @@ def make_parser():
         "-m",
         "--manufacturer",
         type=str,
-        default="BITNET S.A.C.",
+        default="BITNET",
         help="The app manufacturer.",
     )
     return parser

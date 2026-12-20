@@ -93,7 +93,7 @@ once(f'{MSI}/Package/Package.wixproj', '''    <Platforms>x64;ARM64</Platforms>
 wr(f'{MSI}/Package/License.rtf', rtf('''
 # Portun: licencia
 
-Portun es un programa de BITNET S.A.C. (portun.net) para el acceso remoto y el soporte técnico.
+Portun es un programa de BITNET (portun.net) para el acceso remoto y el soporte técnico.
 
 Portun es software libre: puede redistribuirlo y modificarlo bajo los términos de la GNU Affero General Public License, versión 3 (AGPL-3.0), publicada por la Free Software Foundation. Se distribuye sin ninguna garantía, ni siquiera la implícita de comerciabilidad o idoneidad para un propósito particular. Texto completo de la licencia: https://www.gnu.org/licenses/agpl-3.0.html
 
@@ -139,7 +139,7 @@ once(f'{MSI}/preprocess.py', '''    "Contact": {
     },''', 'Portun: enlaces propios')
 once(f'{MSI}/preprocess.py', '''        "--app-name", type=str, default="RustDesk", help="The app name."''',
      '''        "--app-name", type=str, default="Portun", help="The app name."''', 'default="Portun"')
-once(f'{MSI}/preprocess.py', '''        default="Purslane Tech Pte. Ltd.",''', '''        default="BITNET S.A.C.",''', 'default="BITNET S.A.C."')
+once(f'{MSI}/preprocess.py', '''        default="Purslane Tech Pte. Ltd.",''', '''        default="BITNET",''', 'default="BITNET"')
 once(f'{MSI}/preprocess.py', '''f'{indent}<?define Description="{args.app_name} Installer" ?>\\n',''',
      '''f'{indent}<?define Description="Instalador de {args.app_name}" ?>\\n',''', 'Instalador de {args.app_name}')
 # La licencia ya es la de Portun: no se reescribe.
