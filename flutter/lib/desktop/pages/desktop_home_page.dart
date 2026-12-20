@@ -175,12 +175,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  // Portun: textos de la pantalla principal (en español, o en inglés si la interfaz no está en español).
-  String _pt(String es, String en) {
-    var l = bind.mainGetLocalOption(key: 'lang');
-    if (l.isEmpty || l == 'default') l = Platform.localeName;
-    return l.toLowerCase().startsWith('es') ? es : en;
-  }
+  // Portun: textos de la pantalla principal (los mismos criterios que portunT).
+  String _pt(String es, String en) => portunT(es, en);
 
   bool _isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;

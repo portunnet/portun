@@ -262,13 +262,10 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
   }
 }
 
-/// Portun: textos propios (en español, o en inglés si la interfaz no está en español).
+/// Portun: textos propios. En español salvo que el usuario elija otro idioma en Ajustes (aunque Windows esté en inglés).
 String portunT(String es, String en) {
-  var l = bind.mainGetLocalOption(key: 'lang');
-  if (l.isEmpty || l == 'default') {
-    l = WidgetsBinding.instance.platformDispatcher.locale.languageCode; // también en web
-  }
-  return l.toLowerCase().startsWith('es') ? es : en;
+  final l = bind.mainGetLocalOption(key: 'lang');
+  return l.isEmpty || l == 'default' || l.toLowerCase().startsWith('es') ? es : en;
 }
 
 class MyTheme {

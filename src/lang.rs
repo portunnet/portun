@@ -203,8 +203,11 @@ pub fn translate(name: String) -> String {
 }
 
 pub fn translate_locale(name: String, locale: &str) -> String {
+    // Portun: en español aunque Windows esté en otro idioma, salvo que el usuario elija otro en Ajustes.
+    let saved = hbb_common::config::LocalConfig::get_option("lang");
+    let saved = if saved.is_empty() || saved == "default" { "es".to_owned() } else { saved };
     let lang = resolve_lang(
-        &hbb_common::config::LocalConfig::get_option("lang"),
+        &saved,
         locale,
         cjk_ui_unavailable(),
     );
