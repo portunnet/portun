@@ -312,6 +312,15 @@ pub fn core_main() -> Option<CoreMainAction> {
                     platform::portun_show_notice(&text);
                 }
                 return None;
+            } else if args[0] == "--portun-capture" {
+                // Portun: captura de pantalla para «Pedir ayuda», en la sesión del usuario
+                if let Some(out) = args.get(1) {
+                    if let Err(e) = platform::portun_capture_jpeg(out) {
+                        log::warn!("Portun: captura: {e}");
+                        std::fs::write(format!("{out}.err"), e.to_string()).ok();
+                    }
+                }
+                return None;
             } else if args[0] == "--after-install" {
                 if let Err(err) = platform::run_after_install() {
                     log::error!("Failed to after-install: {}", err);

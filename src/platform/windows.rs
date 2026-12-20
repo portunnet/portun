@@ -5169,6 +5169,78 @@ pub fn portun_restart_service() {
     }
 }
 
+/// Portun: captura de todo el escritorio (todas las pantallas) en JPEG de hasta 1600 px de ancho, para «Pedir ayuda».
+/// Se ejecuta en la sesión del usuario; escribe <salida>.tmp y lo renombra a <salida> al terminar.
+pub fn portun_capture_jpeg(out: &str) -> ResultType<()> {
+    use windows::Win32::Graphics::Gdi::{
+        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC,
+        SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+    unsafe { winapi::um::winuser::SetProcessDPIAware() };
+    let (x, y, w, h) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
+    };
+    if w <= 0 || h <= 0 || w > 32_000 || h > 32_000 {
+        bail!("tamaño de pantalla no válido: {w}x{h}");
+    }
+    let mut bgra = vec![0u8; w as usize * h as usize * 4];
+    let lines = unsafe {
+        let screen = GetDC(None);
+        if screen.is_invalid() {
+            bail!("no se pudo abrir la pantalla");
+        }
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, bmp.into());
+        let copied = BitBlt(mem, 0, 0, w, h, Some(screen), x, y, SRCCOPY | CAPTUREBLT);
+        let mut bi = BITMAPINFO::default();
+        bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h; // de arriba abajo
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB.0;
+        let lines = GetDIBits(mem, bmp, 0, h as u32, Some(bgra.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
+        SelectObject(mem, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        if let Err(e) = copied {
+            bail!("no se pudo copiar la pantalla: {e}");
+        }
+        lines
+    };
+    if lines != h {
+        bail!("no se pudo leer la imagen de la pantalla ({lines} de {h} líneas)");
+    }
+    let mut rgb = Vec::with_capacity(w as usize * h as usize * 3);
+    for px in bgra.chunks_exact(4) {
+        rgb.extend_from_slice(&[px[2], px[1], px[0]]);
+    }
+    let img = image::RgbImage::from_raw(w as u32, h as u32, rgb).ok_or_else(|| anyhow!("imagen no válida"))?;
+    let img = if w > 1600 {
+        let nh = (h as u64 * 1600 / w as u64).max(1) as u32;
+        image::imageops::resize(&img, 1600, nh, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let tmp = format!("{out}.tmp");
+    {
+        let f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(f, 70).encode_image(&img)?;
+    }
+    std::fs::rename(&tmp, out)?;
+    Ok(())
+}
+
 /// Portun: cuadro de mensaje encima de todo, con el nombre del programa (aviso de la consola).
 pub fn portun_show_notice(text: &str) {
     use winapi::um::winuser::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
