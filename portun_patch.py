@@ -34,6 +34,8 @@ Qué cambia:
   57. «Pedir ayuda» en la pantalla principal: abre un ticket en la consola de soporte.
   58. «Mis pedidos»: el usuario ve el estado de sus tickets (diálogo «Pedir ayuda»).
   59. «Pedir ayuda»: captura de pantalla opcional (casilla desmarcada por defecto).
+  60. Fase 6 (portun_fase6.py): instalador MSI (res/msi, WiX 4) en español, con la licencia de Portun; reemplaza
+     una instalación hecha con el .exe. La compilación publica portun-<versión>-x86_64.msi.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -72,7 +74,11 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/remote_printer/src/lib.rs', 'libs/remote_printer/src/setup/setup.rs', 'src/server/printer_service.rs',
            'flutter/lib/models/chat_model.dart', '.github/workflows/bridge.yml', 'flutter/run.sh',
            '.github/workflows/third-party-RustDeskTempTopMostWindow.yml', 'libs/portable/Cargo.lock',
-           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs', 'src/ui_cm_interface.rs', 'flutter/lib/desktop/pages/server_page.dart']
+           'flutter/pubspec.yaml', 'src/server/terminal_helper.rs', 'src/ui_cm_interface.rs', 'flutter/lib/desktop/pages/server_page.dart',
+           # fase 6 (instalador MSI)
+           'res/msi/preprocess.py', 'res/msi/Package/Package.wixproj', 'res/msi/Package/Package.wxs', 'res/msi/Package/License.rtf',
+           'res/msi/Package/Components/RustDesk.wxs', 'res/msi/Package/Components/Regs.wxs',
+           'res/msi/Package/Fragments/CustomActions.wxs', 'res/msi/CustomActions/CustomActions.cpp']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -633,6 +639,8 @@ exec((Path(__file__).resolve().parent / 'portun_fase3.py').read_text(encoding='u
 exec((Path(__file__).resolve().parent / 'portun_fase4.py').read_text(encoding='utf-8'))
 # Fase 5 (nombres de archivo del programa: portun.exe, libportun.dll): en portun_fase5.py.
 exec((Path(__file__).resolve().parent / 'portun_fase5.py').read_text(encoding='utf-8'))
+# Fase 6 (instalador MSI): en portun_fase6.py.
+exec((Path(__file__).resolve().parent / 'portun_fase6.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {
@@ -734,6 +742,20 @@ for p in st:
           command -v unzip || choco install unzip -y --no-progress
           unzip -v > /dev/null && echo "unzip disponible"
 ''')
+    if n == 'Sign rustdesk self-extracted file':
+        out.append('''      - name: Portun - instalador MSI
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          # Instalador MSI (res/msi, WiX 4): servicio, accesos directos y firewall con Windows Installer, sin scripts temporales.
+          pushd ./res/msi
+          python preprocess.py -d ../../portun --app-name Portun
+          nuget restore msi.sln
+          msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          $msi = Get-ChildItem ./Package/bin/*/Release/*/Package.msi | Select-Object -First 1
+          if (-not $msi) { throw 'No se generó el instalador MSI' }
+          popd
+          mv $msi.FullName ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+''')
     if n == 'Build rustdesk':
         out.append('''      - name: Portun - configuración interna (servidor desde los secretos)
         shell: bash
@@ -751,7 +773,7 @@ out.append(f'''      - name: Portun - soporte rápido y huella
         run: |
           # Soporte rápido: el mismo programa; «-qs-» en el nombre hace que se ejecute sin instalar y solo reciba conexiones.
           cp ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-qs-${{{{ env.VERSION }}}}.exe
-          cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
+          cd SignOutput && sha256sum portun-*.exe portun-*.msi | tee SHA256SUMS.txt
 
       - name: Portun - subir instalador
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -759,6 +781,7 @@ out.append(f'''      - name: Portun - soporte rápido y huella
           name: portun-windows-${{{{ matrix.job.arch }}}}
           path: |
             ./SignOutput/portun-*.exe
+            ./SignOutput/portun-*.msi
             ./SignOutput/SHA256SUMS.txt
           if-no-files-found: error
 ''')
@@ -897,7 +920,7 @@ jobs:
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
           Licencia AGPL-3.0: el código fuente de esta versión es el de ese commit; avisos legales en NOTICE. Copyright © Portun"
-          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 
       # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
       # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
@@ -913,14 +936,15 @@ jobs:
           api="https://gitlab.com/api/v4/projects/portun%2Fportun"
           pkg="$api/packages/generic/portun/$VER"
           cd out
-          for f in portun-*.exe SHA256SUMS.txt; do
+          for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
             curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
             echo "subido: $f"
           done
-          links=$(for f in portun-*.exe SHA256SUMS.txt; do
+          links=$(for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
             case "$f" in
               portun-qs-*) fixed=portun-qs-windows.exe ;;
               portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
+              portun-*-x86_64.msi) fixed=portun-windows-x86_64.msi ;;
               *) fixed=SHA256SUMS.txt ;;
             esac
             jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'

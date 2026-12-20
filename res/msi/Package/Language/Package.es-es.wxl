@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos del instalador de Portun (español). -->
+<WixLocalization Culture="es-es" Codepage="1252"
+	xmlns="http://wixtoolset.org/schemas/v4/wxl">
+
+	<String Id="SummaryCodepage" Value="1252" />
+	<String Id="ProductLanguage" Value="3082" />
+
+	<String Id="DowngradeError" Value="Ya hay instalada una versión más nueva de [ProductName]." />
+
+	<String Id="AR_Comment" Value="Portun: escritorio remoto y soporte técnico." />
+
+	<String Id="F_App" Value="Portun" />
+	<String Id="F_App_Desc" Value="Programa principal de Portun." />
+
+	<String Id="SC_Uninstall" Value="Desinstalar Portun" />
+	<String Id="SC_Uninstall_Desc" Value="Quita Portun de este equipo." />
+
+	<String Id="F_Client" Value="Cliente" />
+	<String Id="F_Client_Desc" Value="La ventana de Portun." />
+	<String Id="F_LAVFilters" Value="LAV Filters" />
+	<String Id="F_LAVFilters_Desc" Value="No se usa." />
+
+	<String Id="SC_Client" Value="Portun" />
+	<String Id="SC_Client_Desc" Value="Abre Portun." />
+
+	<String Id="SC_Client_Tray" Value="Portun Tray" />
+	<String Id="SC_Client_Tray_Desc" Value="Icono de Portun junto al reloj." />
+
+	<String Id="F_Server" Value="Servicio" />
+	<String Id="F_Server_Desc" Value="Servicio de Portun." />
+
+	<String Id="Service_DisplayName" Value="Portun" />
+	<String Id="Service_Description" Value="Permite el acceso remoto con Portun." />
+
+	<String Id="LC_OS" Value="[ProductName] necesita Windows 7 / Windows Server 2008 R2 o posterior." />
+	<String Id="LC_ADMIN" Value="Para instalar [ProductName] hacen falta permisos de administrador." />
+
+	<String Id="AnotherAppDialogTitle" Value="Instalación cancelada."/>
+	<String Id="AnotherAppDialogDescription" Value="Portun ya está instalado de otra forma. Desinstálelo primero."/>
+
+	<String Id="MyInstallDirDlgDesktopShortcuts" Value="Crear un acceso directo en el escritorio" />
+	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Crear accesos directos en el menú Inicio" />
+	<String Id="MyInstallDirDlgPrinter" Value="Instalar la impresora remota «Portun Printer»" />
+
+</WixLocalization>

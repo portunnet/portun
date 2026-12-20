@@ -423,6 +423,19 @@ jobs:
           # Keep the action's default x86 MSBuild for the existing x64 MSI job.
           msbuild-architecture: ${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86' }}
 
+      - name: Portun - instalador MSI
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          # Instalador MSI (res/msi, WiX 4): servicio, accesos directos y firewall con Windows Installer, sin scripts temporales.
+          pushd ./res/msi
+          python preprocess.py -d ../../portun --app-name Portun
+          nuget restore msi.sln
+          msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          $msi = Get-ChildItem ./Package/bin/*/Release/*/Package.msi | Select-Object -First 1
+          if (-not $msi) { throw 'No se generó el instalador MSI' }
+          popd
+          mv $msi.FullName ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+
       - name: Firmar el instalador
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
         shell: bash
@@ -434,7 +447,7 @@ jobs:
         run: |
           # Soporte rápido: el mismo programa; «-qs-» en el nombre hace que se ejecute sin instalar y solo reciba conexiones.
           cp ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-qs-${{ env.VERSION }}.exe
-          cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
+          cd SignOutput && sha256sum portun-*.exe portun-*.msi | tee SHA256SUMS.txt
 
       - name: Portun - subir instalador
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -442,5 +455,6 @@ jobs:
           name: portun-windows-${{ matrix.job.arch }}
           path: |
             ./SignOutput/portun-*.exe
+            ./SignOutput/portun-*.msi
             ./SignOutput/SHA256SUMS.txt
           if-no-files-found: error
