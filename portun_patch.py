@@ -772,7 +772,7 @@ head = sin_comentarios(head)
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
 # Versión propia de Portun. Debe quedar por encima de las comprobaciones de versión del código
 # («la otra parte tiene 1.5.1 o más»): con una versión menor, dos equipos con Portun se apagarían funciones.
-PORTUN_VERSION = '2.0.3'
+PORTUN_VERSION = '2.0.4'
 NOMBRES = [
     ('VERSION: "1.5.5"\n', f'VERSION: "{PORTUN_VERSION}"\n'),
     ('      # x64 only: arm64 uses the stock native arm64 Windows engine, and the rustdesk/engine\n'
@@ -824,7 +824,7 @@ for p, old, new in (
         ('libs/portable/Cargo.toml', '\nversion = "1.5.5"\n', f'\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun"\nversion = "1.5.5"\n', f'name = "portun"\nversion = "{PORTUN_VERSION}"\n'),
         ('Cargo.lock', 'name = "portun-empaquetador"\nversion = "1.5.5"\n', f'name = "portun-empaquetador"\nversion = "{PORTUN_VERSION}"\n'),
-        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+77\n')):
+        ('flutter/pubspec.yaml', '\nversion: 1.5.5+73\n', f'\nversion: {PORTUN_VERSION}+78\n')):
     s = (root / p).read_bytes().decode('utf-8')   # sin traducir los finales de línea (pubspec.yaml usa CRLF)
     crlf = '\r\n' in s
     t = s.replace('\r\n', '\n')

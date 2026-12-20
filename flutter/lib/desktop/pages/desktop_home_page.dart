@@ -21,6 +21,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
@@ -53,6 +54,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
   bool isCardClosed = false;
+  // Portun: versión nueva publicada en GitLab ('' = ninguna)
+  String _portunNewVersion = '';
+  Timer? _portunUpdateTimer;
+  static const _portunLatestApi =
+      'https://gitlab.com/api/v4/projects/portun%2Fportun/releases/permalink/latest';
+  static const _portunDownload =
+      'https://gitlab.com/portun/portun/-/releases/permalink/latest/downloads/portun-windows-x86_64.exe';
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
@@ -131,14 +139,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           children: [
             Column(
               children: [
-                SingleChildScrollView(
-                  controller: _leftPaneScrollController,
-                  child: Column(
-                    key: _childKey,
-                    children: children,
+                // Portun: el panel se desplaza si no cabe, para que el botón de la tarjeta siempre se vea
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _leftPaneScrollController,
+                    child: Column(
+                      key: _childKey,
+                      children: children,
+                    ),
                   ),
                 ),
-                Expanded(child: Container()),
                 _portunTagline(context, isOutgoingOnly),
               ],
             ),
@@ -595,6 +605,46 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  /// Portun: consulta la última versión publicada (GitLab) y la compara con la instalada.
+  /// Sin red o con cualquier error, no muestra nada. Se desactiva con la opción enable-check-update = N.
+  Future<void> _portunCheckUpdate() async {
+    if (!isWindows ||
+        bind.mainGetLocalOption(key: kOptionEnableCheckUpdate) == 'N') {
+      return;
+    }
+    try {
+      final r = await http
+          .get(Uri.parse(_portunLatestApi))
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return;
+      final tag = (jsonDecode(r.body) as Map<String, dynamic>)['tag_name'];
+      final m = RegExp(r'^portun-(\d+)\.(\d+)\.(\d+)')
+          .firstMatch(tag is String ? tag : '');
+      if (m == null) return;
+      final latest = [1, 2, 3].map((i) => int.parse(m.group(i)!)).toList();
+      final cur = (await bind.mainGetVersion())
+          .split(RegExp(r'[.+-]'))
+          .map((x) => int.tryParse(x) ?? 0)
+          .toList();
+      while (cur.length < 3) {
+        cur.add(0);
+      }
+      var newer = false;
+      for (var i = 0; i < 3; i++) {
+        if (latest[i] != cur[i]) {
+          newer = latest[i] > cur[i];
+          break;
+        }
+      }
+      final v = newer ? latest.join('.') : '';
+      if (mounted && v != _portunNewVersion) {
+        setState(() => _portunNewVersion = v);
+      }
+    } catch (e) {
+      debugPrint('Portun: no se pudo buscar actualizaciones: $e');
+    }
+  }
+
   Widget buildHelpCards(String updateUrl) {
     if (isWindows &&
         !bind.isDisableInstallation() &&
@@ -606,6 +656,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         await rustDeskWinManager.closeAllSubWindows();
         await start_service(true);
       });
+    }
+    // Portun: hay una versión nueva; «Actualizar» descarga el instalador (al abrirlo, actualiza la instalación)
+    if (_portunNewVersion.isNotEmpty && !isCardClosed) {
+      return buildInstallCard(
+          'Status',
+          portunT('Hay una versión nueva de Portun ($_portunNewVersion).',
+              'A new version of Portun is available ($_portunNewVersion).'),
+          portunT('Actualizar', 'Update'),
+          () => launchUrl(Uri.parse(_portunDownload)),
+          closeButton: true,
+          help: portunT('Qué hay de nuevo', "What's new"),
+          link: portunT('https://portun.net/novedades/', 'https://portun.net/en/news/'));
     }
     if (!bind.isCustomClient() &&
         updateUrl.isNotEmpty &&
@@ -762,7 +824,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   Widget buildInstallCard(String title, String content, String btnText,
       GestureTapCallback onPressed,
-      {double marginTop = 20.0,
+      {double marginTop = 12.0,
       String? help,
       String? link,
       bool? closeButton,
@@ -801,7 +863,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   Color(0xFF7A4119), // Portun: cobre oscuro
                 ],
               )),
-              padding: EdgeInsets.all(20),
+              padding: EdgeInsets.all(14),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -822,11 +884,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           Text(
                             translate(content),
                             style: TextStyle(
-                                height: 1.5,
+                                height: 1.4,
                                 color: Colors.white,
                                 fontWeight: FontWeight.normal,
-                                fontSize: 13),
-                          ).marginOnly(bottom: 20)
+                                fontSize: 12.5),
+                          ).marginOnly(bottom: 12)
                       ] +
                       (btnText.isNotEmpty
                           ? <Widget>[
@@ -835,12 +897,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   children: [
                                     FixedWidthButton(
                                       width: 150,
-                                      padding: 8,
+                                      padding: 6,
                                       isOutline: true,
                                       text: translate(btnText),
                                       textColor: Colors.white,
                                       borderColor: Colors.white,
-                                      textSize: 20,
+                                      textSize: 16,
                                       radius: 10,
                                       onTap: onPressed,
                                     )
@@ -885,6 +947,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   void initState() {
     super.initState();
     portunStartRecordingCleanup(); // Portun
+    // Portun: busca una versión nueva al iniciar y cada 12 horas
+    _portunCheckUpdate();
+    _portunUpdateTimer =
+        Timer.periodic(const Duration(hours: 12), (_) => _portunCheckUpdate());
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
@@ -1061,6 +1127,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
+    _portunUpdateTimer?.cancel(); // Portun
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
