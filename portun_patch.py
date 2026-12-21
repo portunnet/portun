@@ -38,6 +38,8 @@ Qué cambia:
      una instalación hecha con el .exe. La compilación publica portun-<versión>-x86_64.msi.
   61. Fase 7 (portun_fase7.py): aplicación de Android (net.portun.app): textos, iconos y libportun.so. La compilación
      publica portun-<versión>-aarch64.apk y portun-<versión>-armv7.apk.
+  62. Fase 8 (portun_fase8.py): aplicación de macOS (Portun.app, net.portun.mac) con su icono. La compilación publica
+     portun-<versión>-aarch64.dmg y portun-<versión>-x86_64.dmg (sin firma de Apple por ahora).
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -87,7 +89,9 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt',
            'flutter/android/app/src/main/res/values/strings.xml', 'flutter/android/app/src/main/res/values/ic_launcher_background.xml',
            *[f'flutter/android/app/src/main/res/mipmap-{d}/{f}' for d in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi')
-             for f in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png', 'ic_stat_logo.png')]]
+             for f in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png', 'ic_stat_logo.png')],
+           # fase 8 (macOS)
+           'flutter/macos/Runner/Configs/AppInfo.xcconfig', 'flutter/macos/Runner/Info.plist', 'flutter/macos/Runner/AppIcon.icns']
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -652,6 +656,8 @@ exec((Path(__file__).resolve().parent / 'portun_fase5.py').read_text(encoding='u
 exec((Path(__file__).resolve().parent / 'portun_fase6.py').read_text(encoding='utf-8'))
 # Fase 7 (Android): en portun_fase7.py.
 exec((Path(__file__).resolve().parent / 'portun_fase7.py').read_text(encoding='utf-8'))
+# Fase 8 (macOS): en portun_fase8.py.
+exec((Path(__file__).resolve().parent / 'portun_fase8.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {
@@ -729,7 +735,7 @@ head = head.replace('  workflow_call:', '  workflow_dispatch:', 1)
 head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"portun"', head)
 blocks = re.split(r'\n(?=  [A-Za-z0-9_-]+:\n)', jobs)
 named = {re.match(r'\s*([A-Za-z0-9_-]+):', b).group(1): b for b in blocks if re.match(r'\s*[A-Za-z0-9_-]+:', b)}
-keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter', 'build-rustdesk-android']
+keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter', 'build-rustdesk-android', 'build-for-macOS']
 for k in keep:
     if k not in named: sys.exit(f'ERROR: no encuentro el trabajo {k}')
 def drop_arm(b):   # quita las entradas ARM de la matriz (bloques «- { ... }»)
@@ -847,6 +853,42 @@ def android_job(b):
         b = b.replace(old, new)
     return b.replace('build-rustdesk-android:', 'build-android:', 1)
 named['build-rustdesk-android'] = android_job(named['build-rustdesk-android'])
+# macOS: Portun.app en un .dmg sin firma de Apple (los pasos de firma y notarización vuelven cuando haya cuenta).
+def macos_job(b):
+    pre, st = steps(b)
+    DROP_M = {'Import the codesign cert', 'Check sign and import sign key', 'Import notarize key', 'Install rcodesign tool',
+              'Test verified updates', 'Upload unsigned macOS app', 'Codesign app and create signed dmg', 'Rename rustdesk',
+              'Upload signed macOS DMG', 'Publish DMG package'}
+    names = [step_name(p) for p in st]
+    for n in DROP_M | {'create unsigned dmg', 'Build rustdesk'}:
+        if n not in names: sys.exit(f'ERROR: macOS: no encuentro el paso «{n}»')
+    out = [p for p in st if step_name(p) not in DROP_M]
+    out.append('''      - name: Portun - subir DMG
+        if: env.UPLOAD_ARTIFACT == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: portun-macos-${{ matrix.job.arch }}
+          path: portun-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          if-no-files-found: error
+''')
+    i = [step_name(p) for p in out].index('Build rustdesk')
+    out.insert(i, '''      - name: Portun - configuración interna (servidor desde los secretos)
+        shell: bash
+        env:
+          PORTUN_ID_SERVER: ${{ secrets.PORTUN_ID_SERVER }}
+          PORTUN_RELAY_SERVER: ${{ secrets.PORTUN_RELAY_SERVER }}
+          PORTUN_API_SERVER: ${{ secrets.PORTUN_API_SERVER }}
+          PORTUN_KEY: ${{ secrets.PORTUN_KEY }}
+        run: python3 res/portun_config.py res/portun-client.json
+''')
+    b = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
+    for old, new in (('"RustDesk.app"', '"Portun.app"'), ('Release/RustDesk.app', 'Release/Portun.app'),
+                     ('rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg', 'portun-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg'),
+                     ('name: create unsigned dmg', 'name: Portun - crear el DMG')):
+        if old not in b: sys.exit(f'ERROR: macOS: no encuentro «{old}»')
+        b = b.replace(old, new)
+    return b.replace('build-for-macOS:', 'build-macos:', 1)
+named['build-for-macOS'] = macos_job(named['build-for-macOS'])
 # Nombres propios: sin «RustDesk» en el flujo (trabajos, pasos, carpetas, archivos intermedios y comentarios).
 def sin_comentarios(h):   # cabecera: sin comentarios de línea ni al final de un valor
     ls = [re.sub(r'(\S)\s+#\s.*$', r'\1', l) for l in h.split('\n') if not l.lstrip().startswith('#')]
@@ -974,6 +1016,12 @@ jobs:
               mv ../apk-$a/portun-*.apk . && sha256sum portun-*-$a.apk >> SHA256SUMS.txt
             fi
           done
+          # macOS: los DMG (si la compilación los trae) y sus huellas
+          for a in aarch64 x86_64; do
+            if gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "portun-macos-$a" -D "../dmg-$a"; then
+              mv ../dmg-$a/portun-*.dmg . && sha256sum portun-*-$a.dmg >> SHA256SUMS.txt
+            fi
+          done
           exe=$(ls portun-*-x86_64.exe)
           ver=${exe#portun-}; ver=${ver%-x86_64.exe}
           [[ "$ver" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Nombre inesperado: $exe"; exit 1; }
@@ -987,7 +1035,7 @@ jobs:
 
           Licencia AGPL-3.0: el código fuente de esta versión es el de ese commit; avisos legales en NOTICE. Copyright © Portun"
           shopt -s nullglob
-          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/portun-*.apk out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/portun-*.apk out/portun-*.dmg out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 
       # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
       # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
@@ -1004,17 +1052,19 @@ jobs:
           pkg="$api/packages/generic/portun/$VER"
           cd out
           shopt -s nullglob
-          for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
+          for f in portun-*.exe portun-*.msi portun-*.apk portun-*.dmg SHA256SUMS.txt; do
             curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
             echo "subido: $f"
           done
-          links=$(for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
+          links=$(for f in portun-*.exe portun-*.msi portun-*.apk portun-*.dmg SHA256SUMS.txt; do
             case "$f" in
               portun-qs-*) fixed=portun-qs-windows.exe ;;
               portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
               portun-*-x86_64.msi) fixed=portun-windows-x86_64.msi ;;
               portun-*-aarch64.apk) fixed=portun-android-arm64.apk ;;
               portun-*-armv7.apk) fixed=portun-android-armv7.apk ;;
+              portun-*-aarch64.dmg) fixed=portun-macos-arm64.dmg ;;
+              portun-*-x86_64.dmg) fixed=portun-macos-x86_64.dmg ;;
               *) fixed=SHA256SUMS.txt ;;
             esac
             jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'
