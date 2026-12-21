@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Portun</string>
+    <string name="input_service_name">Portun: control remoto</string>
+    <string name="boot_toast">Portun está en marcha</string>
+    <string name="accessibility_service_description">Permite que el técnico de soporte controle este equipo con toques virtuales, solo mientras haya una sesión de Portun que usted aceptó.</string>
+    <string name="foreground_service_special_use_subtype">Mantiene Portun disponible para las sesiones de soporte autorizadas en este equipo y muestra sus avisos. La captura de pantalla empieza solo después de que el usuario la acepta.</string>
+</resources>

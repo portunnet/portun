@@ -1,5 +1,7 @@
 <resources>
-    <string name="app_name">RustDesk</string>
-    <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when RustDesk screen sharing is established</string>
-    <string name="foreground_service_special_use_subtype">Keeps the RustDesk remote desktop host available for authorized unattended connections and foreground notifications without starting screen capture before user approval.</string>
+    <string name="app_name">Portun</string>
+    <string name="input_service_name">Portun: remote control</string>
+    <string name="boot_toast">Portun is running</string>
+    <string name="accessibility_service_description">Lets the support technician control this device with virtual touches, only while a Portun session you accepted is open.</string>
+    <string name="foreground_service_special_use_subtype">Keeps Portun available for remote support sessions authorized on this device and shows their notifications. Screen capture only starts after the user accepts.</string>
 </resources>

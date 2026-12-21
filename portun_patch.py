@@ -36,6 +36,8 @@ Qué cambia:
   59. «Pedir ayuda»: captura de pantalla opcional (casilla desmarcada por defecto).
   60. Fase 6 (portun_fase6.py): instalador MSI (res/msi, WiX 4) en español, con la licencia de Portun; reemplaza
      una instalación hecha con el .exe. La compilación publica portun-<versión>-x86_64.msi.
+  61. Fase 7 (portun_fase7.py): aplicación de Android (net.portun.app): textos, iconos y libportun.so. La compilación
+     publica portun-<versión>-aarch64.apk y portun-<versión>-armv7.apk.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -78,7 +80,14 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            # fase 6 (instalador MSI)
            'res/msi/preprocess.py', 'res/msi/Package/Package.wixproj', 'res/msi/Package/Package.wxs', 'res/msi/Package/License.rtf',
            'res/msi/Package/Components/RustDesk.wxs', 'res/msi/Package/Components/Regs.wxs',
-           'res/msi/Package/Fragments/CustomActions.wxs', 'res/msi/CustomActions/CustomActions.cpp']
+           'res/msi/Package/Fragments/CustomActions.wxs', 'res/msi/CustomActions/CustomActions.cpp',
+           # fase 7 (Android)
+           'flutter/android/app/build.gradle', 'flutter/android/app/src/main/AndroidManifest.xml',
+           'flutter/android/app/src/main/kotlin/ffi.kt', 'flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt',
+           'flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt',
+           'flutter/android/app/src/main/res/values/strings.xml', 'flutter/android/app/src/main/res/values/ic_launcher_background.xml',
+           *[f'flutter/android/app/src/main/res/mipmap-{d}/{f}' for d in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi')
+             for f in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png', 'ic_stat_logo.png')]]
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -641,6 +650,8 @@ exec((Path(__file__).resolve().parent / 'portun_fase4.py').read_text(encoding='u
 exec((Path(__file__).resolve().parent / 'portun_fase5.py').read_text(encoding='utf-8'))
 # Fase 6 (instalador MSI): en portun_fase6.py.
 exec((Path(__file__).resolve().parent / 'portun_fase6.py').read_text(encoding='utf-8'))
+# Fase 7 (Android): en portun_fase7.py.
+exec((Path(__file__).resolve().parent / 'portun_fase7.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {
@@ -718,7 +729,7 @@ head = head.replace('  workflow_call:', '  workflow_dispatch:', 1)
 head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"portun"', head)
 blocks = re.split(r'\n(?=  [A-Za-z0-9_-]+:\n)', jobs)
 named = {re.match(r'\s*([A-Za-z0-9_-]+):', b).group(1): b for b in blocks if re.match(r'\s*[A-Za-z0-9_-]+:', b)}
-keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter']
+keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter', 'build-rustdesk-android']
 for k in keep:
     if k not in named: sys.exit(f'ERROR: no encuentro el trabajo {k}')
 def drop_arm(b):   # quita las entradas ARM de la matriz (bloques «- { ... }»)
@@ -787,6 +798,55 @@ out.append(f'''      - name: Portun - soporte rápido y huella
 ''')
 named['build-for-windows-flutter'] = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
 named['build-RustDeskTempTopMostWindow'] = drop_arm(named['build-RustDeskTempTopMostWindow'])
+# Android: arm64 y armv7 (los teléfonos y tabletas); la librería es libportun.so; sube el APK como artefacto.
+def android_job(b):
+    b = re.sub(r'\n {10}- \{\n\s+arch: x86_64,.*?\}', '', b, flags=re.S)
+    if 'arch: x86_64' in b or 'arch: aarch64' not in b or 'arch: armv7' not in b: sys.exit('ERROR: matriz de Android inesperada')
+    pre, st = steps(b)
+    DROP_A = {'Upload Rustdesk library to Artifacts', 'Upload Artifacts', 'Publish signed apk package', 'Publish unsigned apk package'}
+    out = []
+    for p in st:
+        n = step_name(p)
+        if n in DROP_A: continue
+        if n == 'Build rustdesk lib':
+            out.append('''      - name: Portun - configuración interna (servidor desde los secretos)
+        shell: bash
+        env:
+          PORTUN_ID_SERVER: ${{ secrets.PORTUN_ID_SERVER }}
+          PORTUN_RELAY_SERVER: ${{ secrets.PORTUN_RELAY_SERVER }}
+          PORTUN_API_SERVER: ${{ secrets.PORTUN_API_SERVER }}
+          PORTUN_KEY: ${{ secrets.PORTUN_KEY }}
+        run: python3 res/portun_config.py res/portun-client.json
+''')
+        out.append(p)
+    for n in DROP_A | {'Build rustdesk lib', 'Build rustdesk'}:
+        if n not in [step_name(p) for p in st]: sys.exit(f'ERROR: Android: no encuentro el paso «{n}»')
+    out.append('''      - name: Portun - subir APK
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: bash
+        run: |
+          f="${{ steps.firmar-apk.outputs.signedReleaseFile }}"
+          [ -n "$f" ] || f="signed-apk/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.apk"
+          mkdir -p apk-out && cp "$f" "apk-out/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.apk"
+
+      - name: Portun - subir APK (artefacto)
+        if: env.UPLOAD_ARTIFACT == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: portun-android-${{ matrix.job.arch }}
+          path: apk-out/portun-*.apk
+          if-no-files-found: error
+''')
+    b = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
+    for old, new in (('../rustdesk-${{ env.VERSION }}', '../portun-${{ env.VERSION }}'),
+                     ('name: build rustdesk android apk', 'name: Portun - Android'),
+                     ('name: Build rustdesk lib', 'name: Compilar la librería de Portun'),
+                     ('name: Build rustdesk\n', 'name: Compilar Portun para Android\n'),
+                     ('id: sign-rustdesk', 'id: firmar-apk')):
+        if old not in b: sys.exit(f'ERROR: Android: no encuentro «{old.strip()}»')
+        b = b.replace(old, new)
+    return b.replace('build-rustdesk-android:', 'build-android:', 1)
+named['build-rustdesk-android'] = android_job(named['build-rustdesk-android'])
 # Nombres propios: sin «RustDesk» en el flujo (trabajos, pasos, carpetas, archivos intermedios y comentarios).
 def sin_comentarios(h):   # cabecera: sin comentarios de línea ni al final de un valor
     ls = [re.sub(r'(\S)\s+#\s.*$', r'\1', l) for l in h.split('\n') if not l.lstrip().startswith('#')]
@@ -908,6 +968,12 @@ jobs:
           set -euo pipefail
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n portun-windows-x86_64 -D out
           cd out && sha256sum -c SHA256SUMS.txt
+          # Android: los APK (si la compilación los trae) y sus huellas
+          for a in aarch64 armv7; do
+            if gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "portun-android-$a" -D "../apk-$a"; then
+              mv ../apk-$a/portun-*.apk . && sha256sum portun-*-$a.apk >> SHA256SUMS.txt
+            fi
+          done
           exe=$(ls portun-*-x86_64.exe)
           ver=${exe#portun-}; ver=${ver%-x86_64.exe}
           [[ "$ver" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Nombre inesperado: $exe"; exit 1; }
@@ -920,7 +986,8 @@ jobs:
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
           Licencia AGPL-3.0: el código fuente de esta versión es el de ese commit; avisos legales en NOTICE. Copyright © Portun"
-          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          shopt -s nullglob
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/portun-*.apk out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 
       # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
       # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
@@ -936,15 +1003,18 @@ jobs:
           api="https://gitlab.com/api/v4/projects/portun%2Fportun"
           pkg="$api/packages/generic/portun/$VER"
           cd out
-          for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
+          shopt -s nullglob
+          for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
             curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
             echo "subido: $f"
           done
-          links=$(for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
+          links=$(for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
             case "$f" in
               portun-qs-*) fixed=portun-qs-windows.exe ;;
               portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
               portun-*-x86_64.msi) fixed=portun-windows-x86_64.msi ;;
+              portun-*-aarch64.apk) fixed=portun-android-arm64.apk ;;
+              portun-*-armv7.apk) fixed=portun-android-armv7.apk ;;
               *) fixed=SHA256SUMS.txt ;;
             esac
             jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'

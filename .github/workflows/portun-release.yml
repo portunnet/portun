@@ -39,6 +39,12 @@ jobs:
           set -euo pipefail
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n portun-windows-x86_64 -D out
           cd out && sha256sum -c SHA256SUMS.txt
+          # Android: los APK (si la compilación los trae) y sus huellas
+          for a in aarch64 armv7; do
+            if gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "portun-android-$a" -D "../apk-$a"; then
+              mv ../apk-$a/portun-*.apk . && sha256sum portun-*-$a.apk >> SHA256SUMS.txt
+            fi
+          done
           exe=$(ls portun-*-x86_64.exe)
           ver=${exe#portun-}; ver=${ver%-x86_64.exe}
           [[ "$ver" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Nombre inesperado: $exe"; exit 1; }
@@ -51,7 +57,8 @@ jobs:
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
           Licencia AGPL-3.0: el código fuente de esta versión es el de ese commit; avisos legales en NOTICE. Copyright © Portun"
-          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          shopt -s nullglob
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/portun-*.apk out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 
       # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
       # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
@@ -67,15 +74,18 @@ jobs:
           api="https://gitlab.com/api/v4/projects/portun%2Fportun"
           pkg="$api/packages/generic/portun/$VER"
           cd out
-          for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
+          shopt -s nullglob
+          for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
             curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
             echo "subido: $f"
           done
-          links=$(for f in portun-*.exe portun-*.msi SHA256SUMS.txt; do
+          links=$(for f in portun-*.exe portun-*.msi portun-*.apk SHA256SUMS.txt; do
             case "$f" in
               portun-qs-*) fixed=portun-qs-windows.exe ;;
               portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
               portun-*-x86_64.msi) fixed=portun-windows-x86_64.msi ;;
+              portun-*-aarch64.apk) fixed=portun-android-arm64.apk ;;
+              portun-*-armv7.apk) fixed=portun-android-armv7.apk ;;
               *) fixed=SHA256SUMS.txt ;;
             esac
             jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'
