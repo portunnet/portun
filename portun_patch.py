@@ -40,6 +40,8 @@ Qué cambia:
      publica portun-<versión>-aarch64.apk y portun-<versión>-armv7.apk.
   62. Fase 8 (portun_fase8.py): aplicación de macOS (Portun.app, net.portun.mac) con su icono. La compilación publica
      portun-<versión>-aarch64.dmg y portun-<versión>-x86_64.dmg (sin firma de Apple por ahora).
+  63. Fase 9 (portun_fase9.py): aplicación de iOS (Portun, net.portun.ios) con su icono. La compilación deja un .ipa
+     sin firmar como artefacto de prueba (no se publica hasta tener la cuenta de Apple Developer).
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -91,7 +93,12 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            *[f'flutter/android/app/src/main/res/mipmap-{d}/{f}' for d in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi')
              for f in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png', 'ic_stat_logo.png')],
            # fase 8 (macOS)
-           'flutter/macos/Runner/Configs/AppInfo.xcconfig', 'flutter/macos/Runner/Info.plist', 'flutter/macos/Runner/AppIcon.icns']
+           'flutter/macos/Runner/Configs/AppInfo.xcconfig', 'flutter/macos/Runner/Info.plist', 'flutter/macos/Runner/AppIcon.icns',
+           # fase 9 (iOS)
+           'flutter/ios/Runner/Info.plist', 'flutter/ios/Runner.xcodeproj/project.pbxproj'] + [
+           f'flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-{t}.png' for t in (
+               '1024x1024@1x', '20x20@1x', '20x20@2x', '20x20@3x', '29x29@1x', '29x29@2x', '29x29@3x', '40x40@1x',
+               '40x40@2x', '40x40@3x', '60x60@2x', '60x60@3x', '76x76@1x', '76x76@2x', '83.5x83.5@2x')]
 if '--desde-etiqueta' in sys.argv:
     subprocess.run(['git', '-C', str(root), 'checkout', '1.5.5', '--', *TOUCHED], check=True)
     print('restaurados desde la etiqueta 1.5.5:', len(TOUCHED), 'archivos')
@@ -658,6 +665,8 @@ exec((Path(__file__).resolve().parent / 'portun_fase6.py').read_text(encoding='u
 exec((Path(__file__).resolve().parent / 'portun_fase7.py').read_text(encoding='utf-8'))
 # Fase 8 (macOS): en portun_fase8.py.
 exec((Path(__file__).resolve().parent / 'portun_fase8.py').read_text(encoding='utf-8'))
+# Fase 9 (iOS): en portun_fase9.py.
+exec((Path(__file__).resolve().parent / 'portun_fase9.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {
@@ -735,7 +744,7 @@ head = head.replace('  workflow_call:', '  workflow_dispatch:', 1)
 head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"portun"', head)
 blocks = re.split(r'\n(?=  [A-Za-z0-9_-]+:\n)', jobs)
 named = {re.match(r'\s*([A-Za-z0-9_-]+):', b).group(1): b for b in blocks if re.match(r'\s*[A-Za-z0-9_-]+:', b)}
-keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter', 'build-rustdesk-android', 'build-for-macOS']
+keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter', 'build-rustdesk-android', 'build-for-macOS', 'build-rustdesk-ios']
 for k in keep:
     if k not in named: sys.exit(f'ERROR: no encuentro el trabajo {k}')
 def drop_arm(b):   # quita las entradas ARM de la matriz (bloques «- { ... }»)
@@ -889,6 +898,38 @@ def macos_job(b):
         b = b.replace(old, new)
     return b.replace('build-for-macOS:', 'build-macos:', 1)
 named['build-for-macOS'] = macos_job(named['build-for-macOS'])
+# iOS: .ipa sin firmar, solo como artefacto de prueba (la firma y TestFlight vuelven cuando haya cuenta de Apple Developer).
+def ios_job(b):
+    b = '\n'.join(l for l in b.split('\n') if not l.lstrip().startswith('#'))
+    pre, st = steps(b)
+    names = [step_name(p) for p in st]
+    for n in ('Build rustdesk lib', 'Build rustdesk'):
+        if n not in names: sys.exit(f'ERROR: iOS: no encuentro el paso «{n}»')
+    out = [p for p in st if not step_name(p).startswith('Upload lib')]
+    i = [step_name(p) for p in out].index('Build rustdesk lib')
+    out.insert(i, '''      - name: Portun - configuración interna (servidor desde los secretos)
+        shell: bash
+        env:
+          PORTUN_ID_SERVER: ${{ secrets.PORTUN_ID_SERVER }}
+          PORTUN_RELAY_SERVER: ${{ secrets.PORTUN_RELAY_SERVER }}
+          PORTUN_API_SERVER: ${{ secrets.PORTUN_API_SERVER }}
+          PORTUN_KEY: ${{ secrets.PORTUN_KEY }}
+        run: python3 res/portun_config.py res/portun-client.json
+''')
+    out.append('''      - name: Portun - subir IPA sin firmar (prueba)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: portun-ios-sin-firmar
+          path: flutter/build/ios/archive/Runner.xcarchive/Products/Applications
+          if-no-files-found: warn
+''')
+    b = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
+    for old, new in (('name: build rustdesk ios ipa', 'name: Portun - iOS (sin firmar)'), ('name: Build rustdesk lib', 'name: Compilar la librería de Portun'),
+                     ('name: Build rustdesk\n', 'name: Compilar Portun para iOS\n')):
+        if old not in b: sys.exit(f'ERROR: iOS: no encuentro «{old.strip()}»')
+        b = b.replace(old, new)
+    return b.replace('build-rustdesk-ios:', 'build-ios:', 1)
+named['build-rustdesk-ios'] = ios_job(named['build-rustdesk-ios'])
 # Nombres propios: sin «RustDesk» en el flujo (trabajos, pasos, carpetas, archivos intermedios y comentarios).
 def sin_comentarios(h):   # cabecera: sin comentarios de línea ni al final de un valor
     ls = [re.sub(r'(\S)\s+#\s.*$', r'\1', l) for l in h.split('\n') if not l.lstrip().startswith('#')]
