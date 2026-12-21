@@ -302,6 +302,7 @@ once('src/hbbs_http/sync.rs',
                     continue;
                 }
                 // Portun: «Enviar registros» (Acerca de) deja la orden en las opciones; el servicio los sube.
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if !Config::get_option("portun-send-logs").is_empty() {
                     Config::set_option("portun-send-logs".to_owned(), "".to_owned());
                     let body = crate::common::portun_logs_body(&id).to_string();
