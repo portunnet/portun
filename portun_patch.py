@@ -853,6 +853,17 @@ def android_job(b):
           path: apk-out/portun-*.apk
           if-no-files-found: error
 ''')
+    # Maven Central limita las descargas desde GitHub (429): caché de Gradle entre compilaciones y un APK a la vez
+    k = [step_name(p) for p in out].index('Build rustdesk')
+    out.insert(k, '''      - name: Portun - caché de Gradle
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('flutter/android/**/*.gradle', 'flutter/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+''')
     b = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
     for old, new in (('../rustdesk-${{ env.VERSION }}', '../portun-${{ env.VERSION }}'),
                      ('name: build rustdesk android apk', 'name: Portun - Android'),
@@ -861,6 +872,7 @@ def android_job(b):
                      ('id: sign-rustdesk', 'id: firmar-apk')):
         if old not in b: sys.exit(f'ERROR: Android: no encuentro «{old.strip()}»')
         b = b.replace(old, new)
+    b = b.replace('      fail-fast: false\n', '      fail-fast: false\n      max-parallel: 1\n', 1)
     return b.replace('build-rustdesk-android:', 'build-android:', 1)
 named['build-rustdesk-android'] = android_job(named['build-rustdesk-android'])
 # macOS: Portun.app en un .dmg sin firma de Apple (los pasos de firma y notarización vuelven cuando haya cuenta).

@@ -465,6 +465,7 @@ jobs:
     runs-on: ${{ matrix.job.os }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         job:
           - {
@@ -678,6 +679,15 @@ jobs:
               cp ./target/${{ matrix.job.target }}/release/liblibportun.so ./flutter/android/app/src/main/jniLibs/x86/libportun.so
             ;;
           esac
+
+      - name: Portun - caché de Gradle
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('flutter/android/**/*.gradle', 'flutter/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Compilar Portun para Android
         shell: bash
