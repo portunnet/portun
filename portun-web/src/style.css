@@ -219,3 +219,23 @@ body.full:not(.menu) #chat { right: .75rem; }
   body.side #chat { right: .75rem; }
   #side { box-shadow: -8px 0 24px rgb(0 0 0 / .45); }
 }
+/* casos abiertos del equipo */
+#side .cases { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+#side .cases li { display: grid; gap: .1rem; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: .85rem; }
+#side .cases a { color: var(--text); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+#side .cases a:hover { text-decoration: underline; }
+#side .cases span { color: var(--muted); font-size: .78rem; }
+#side .cases a.glpi { color: var(--accent); font-weight: 500; font-size: .78rem; }
+/* cierre de la atención */
+dialog#closedlg { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(480px, 94vw); }
+dialog#closedlg::backdrop { background: rgba(0,0,0,.55); }
+dialog#closedlg h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+dialog#closedlg form { border: 0; padding: 0; width: auto; background: transparent; gap: .6rem; }
+dialog#closedlg textarea, dialog#closedlg select { background: var(--bg); color: var(--text); border: 1px solid #3a4b5e; border-radius: 6px; padding: .5rem .6rem; font: inherit; width: 100%; }
+dialog#closedlg textarea { resize: vertical; min-height: 6rem; }
+dialog#closedlg label.check { display: flex; align-items: center; gap: .45rem; color: var(--text); }
+dialog#closedlg #cmsg:empty { display: none; }
+dialog#closedlg #cmsg.error { color: #ffb4b0; }
+dialog#closedlg #cmsg.ok { color: #5eead4; }
+#side #squick { grid-template-columns: 1fr 1fr; gap: 3px; }
+#side #squick button { font-size: .8rem; line-height: 1.25; padding: .4rem .45rem; border: 1px solid var(--line); }

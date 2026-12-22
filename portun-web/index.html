@@ -130,6 +130,11 @@
         <h3 id="sh-mon">Monitores</h3>
         <div id="smons" class="mons" role="group" aria-labelledby="sh-mon"></div>
       </section>
+      <section id="scasewrap" hidden aria-labelledby="sh-case">
+        <h3 id="sh-case">Casos abiertos</h3>
+        <ul id="scases" class="cases"></ul>
+        <p id="snocase" class="muted small" hidden>Este equipo no tiene casos abiertos.</p>
+      </section>
       <section aria-labelledby="sh-act">
         <h3 id="sh-act">Acciones</h3>
         <div class="acts">
@@ -140,6 +145,21 @@
           <button type="button" data-do="cad"><svg aria-hidden="true"><use href="#i-keys"/></svg>Ctrl+Alt+Supr</button>
           <button type="button" data-do="shot"><svg aria-hidden="true"><use href="#i-shot"/></svg>Captura de pantalla</button>
           <button type="button" data-do="restart" class="warn"><svg aria-hidden="true"><use href="#i-exit"/></svg>Reiniciar equipo</button>
+        </div>
+      </section>
+      <section id="squickwrap" hidden aria-labelledby="sh-quick">
+        <h3 id="sh-quick">Inicio rápido</h3>
+        <div class="acts" id="squick">
+          <button type="button" data-run="taskmgr">Administrador de tareas</button>
+          <button type="button" data-run="services.msc">Servicios</button>
+          <button type="button" data-run="eventvwr.msc">Visor de eventos</button>
+          <button type="button" data-run="devmgmt.msc">Administrador de dispositivos</button>
+          <button type="button" data-run="ncpa.cpl">Conexiones de red</button>
+          <button type="button" data-run="appwiz.cpl">Programas instalados</button>
+          <button type="button" data-run="msinfo32">Información del sistema</button>
+          <button type="button" data-run="control">Panel de control</button>
+          <button type="button" data-run="powershell">PowerShell</button>
+          <button type="button" data-run="cmd">Símbolo del sistema</button>
         </div>
       </section>
       <section aria-labelledby="sh-net">
@@ -164,6 +184,19 @@
     <h2 id="rh">¿Reiniciar el equipo remoto?</h2>
     <p>Se cerrarán los programas abiertos del usuario sin guardar. La conexión se recupera sola cuando el equipo vuelva (hasta 10 minutos).</p>
     <div class="row"><button type="button" id="rcancel" class="ghost">Cancelar</button><button type="button" id="rok" class="danger-solid">Reiniciar</button></div>
+  </dialog>
+  <dialog id="closedlg" aria-labelledby="ch">
+    <form id="closeform" method="dialog">
+      <h2 id="ch">Cerrar la atención</h2>
+      <p class="small muted">Lo que escriba queda como nota de cierre de la sesión en la consola.</p>
+      <label>Qué se hizo <textarea id="cnote" rows="5" maxlength="4000" required></textarea></label>
+      <label>Caso <select id="ccase"></select></label>
+      <label id="cglpiwrap" hidden>Número del caso en GLPI <input id="cglpi" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="csend"> Enviar el resumen al cliente, con la encuesta de satisfacción</label>
+      <label id="ctowrap" hidden>Correo del cliente (hasta 3, separados por comas) <input id="cto" type="text" autocomplete="off" maxlength="600"></label>
+      <p id="cmsg" class="small" role="status"></p>
+      <div class="row"><button type="button" id="cskip" class="ghost">Omitir</button><button type="submit" id="cok">Guardar</button></div>
+    </form>
   </dialog>
   <dialog id="typedlg" aria-labelledby="th">
     <form id="typeform" method="dialog">

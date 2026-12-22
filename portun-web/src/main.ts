@@ -199,7 +199,11 @@ pwForm.addEventListener('submit', (e) => {
   session?.login(field('pwd').value);
 });
 
-$('hangup').addEventListener('click', () => { userHangup = true; session?.stop(); reset(); setStatus('Desconectado.'); });
+$('hangup').addEventListener('click', () => {
+  const rid = target?.id, ctxNow = caseCtx;
+  userHangup = true; session?.stop(); reset(); setStatus('Desconectado.');
+  if (rid && ctxNow) offerClose(rid, ctxNow);
+});
 $<HTMLInputElement>('lockend').addEventListener('change', (e) => { session?.lockAfter((e.target as HTMLInputElement).checked); });
 
 // ───── reiniciar el equipo remoto ─────
@@ -455,6 +459,8 @@ function showSide(i: Info, id: string) {
   }));
   $('smonwrap').hidden = i.displays.length < 2;
   markMon(i.current);
+  $('squickwrap').hidden = i.platform !== 'Windows';
+  void loadCases(id);
   setSide(sideOpen, false);
   applyView();
   frames = 0; lastRx = session?.stats.rxBytes ?? 0;
@@ -486,6 +492,9 @@ function resetSide() {
   $('sidebtn').setAttribute('aria-pressed', 'false');
   for (const k of ['st-lat', 'st-fps', 'st-bw', 'st-res', 'st-codec']) $(k).textContent = '—';
   $('smons').replaceChildren();
+  caseCtx = null;
+  $('scasewrap').hidden = true;
+  $('scases').replaceChildren();
 }
 $('sidebtn').addEventListener('click', () => { setSide(side.hidden); if (side.hidden) canvas.focus(); });
 $('sclose').addEventListener('click', () => { setSide(false); canvas.focus(); });
@@ -503,6 +512,102 @@ side.addEventListener('keydown', (e) => { if (e.key === 'Escape' && narrow()) { 
 canvas.addEventListener('pointerdown', () => { if (narrow() && !side.hidden) setSide(false, false); });
 // al cambiar el zoom o mover la ventana a otro monitor se recalcula el tamaño real
 window.addEventListener('resize', () => { if (realSize) applyView(); });
+
+
+// ───── casos abiertos del equipo y cierre de la atención (datos de la consola) ─────
+type WebCase = { id: string; number: number; subject: string; status: string; glpi: number | null; glpiUrl: string | null };
+type CaseCtx = { cases: WebCase[]; notify: string; canWrite: boolean };
+let caseCtx: CaseCtx | null = null;
+async function loadCases(rid: string) {
+  if (import.meta.env.DEV) return;
+  try {
+    const r = await fetch(`/web-caso?rid=${encodeURIComponent(rid)}`, { cache: 'no-store', credentials: 'same-origin' });
+    if (!r.ok || target?.id !== rid) return;
+    caseCtx = await r.json() as CaseCtx;
+  } catch { return; }
+  const list = $('scases');
+  list.replaceChildren(...caseCtx.cases.map((c) => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `/tickets/${encodeURIComponent(c.id)}`; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = `#${c.number} · ${c.subject}`;
+    a.title = 'Abrir el caso en la consola (pestaña nueva)';
+    const st = document.createElement('span'); st.textContent = c.status;
+    li.append(a, st);
+    if (c.glpi) {
+      const g = document.createElement(c.glpiUrl ? 'a' : 'span');
+      g.textContent = `GLPI #${c.glpi}`;
+      if (g instanceof HTMLAnchorElement && c.glpiUrl) { g.href = c.glpiUrl; g.target = '_blank'; g.rel = 'noopener'; g.className = 'glpi'; }
+      li.append(g);
+    }
+    return li;
+  }));
+  $('snocase').hidden = caseCtx.cases.length > 0;
+  $('scasewrap').hidden = false;
+}
+
+const cdlg = $<HTMLDialogElement>('closedlg');
+let closeRid = '';
+function offerClose(rid: string, c: CaseCtx) {
+  if (!c.canWrite) return;
+  closeRid = rid;
+  const sel = $<HTMLSelectElement>('ccase');
+  sel.replaceChildren(new Option('Sin caso', ''),
+    ...c.cases.map((k) => new Option(`#${k.number} · ${k.subject}${k.glpi ? ` (GLPI #${k.glpi})` : ''}`.slice(0, 90), k.id)),
+    new Option('Otro caso de GLPI…', 'glpi'));
+  sel.value = c.cases.length === 1 ? c.cases[0].id : '';
+  $<HTMLTextAreaElement>('cnote').value = '';
+  $<HTMLInputElement>('cglpi').value = '';
+  $('cglpiwrap').hidden = true;
+  $<HTMLInputElement>('csend').checked = false;
+  $<HTMLInputElement>('cto').value = c.notify;
+  $('ctowrap').hidden = true;
+  showCloseMsg('');
+  $<HTMLButtonElement>('cok').disabled = false;
+  cdlg.showModal();
+  $<HTMLTextAreaElement>('cnote').focus();
+}
+function showCloseMsg(t: string, kind: '' | 'ok' | 'error' = '') { const m = $('cmsg'); m.textContent = t; m.className = `small ${kind}`; }
+$<HTMLSelectElement>('ccase').addEventListener('change', (e) => { $('cglpiwrap').hidden = (e.target as HTMLSelectElement).value !== 'glpi'; });
+$<HTMLInputElement>('csend').addEventListener('change', (e) => { $('ctowrap').hidden = !(e.target as HTMLInputElement).checked; });
+$('cskip').addEventListener('click', () => cdlg.close());
+$<HTMLFormElement>('closeform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const sel = $<HTMLSelectElement>('ccase').value;
+  const glpi = $<HTMLInputElement>('cglpi').value.replace(/\D/g, '');
+  if (sel === 'glpi' && !glpi) { showCloseMsg('Escriba el número del caso en GLPI.', 'error'); return; }
+  const send = $<HTMLInputElement>('csend').checked;
+  const body = { rid: closeRid, note: $<HTMLTextAreaElement>('cnote').value, caseId: sel && sel !== 'glpi' ? sel : undefined, glpi: sel === 'glpi' ? glpi : undefined, to: send ? $<HTMLInputElement>('cto').value : undefined };
+  const ok = $<HTMLButtonElement>('cok');
+  ok.disabled = true; showCloseMsg('Guardando…');
+  try {
+    const r = await fetch('/web-caso', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})) as { error?: string; glpi?: number | null; commented?: number | null; sent?: string[] };
+    if (!r.ok) { showCloseMsg(j.error ?? 'No se pudo guardar.', 'error'); ok.disabled = false; return; }
+    const parts = ['Nota de cierre guardada.'];
+    if (j.glpi) parts.push(`Irá como seguimiento al caso GLPI #${j.glpi}.`);
+    if (j.commented) parts.push(`Añadida al caso #${j.commented}.`);
+    if (j.sent?.length) parts.push(`Resumen enviado a ${j.sent.join(', ')}.`);
+    showCloseMsg(parts.join(' '), 'ok');
+    setTimeout(() => cdlg.close(), 2500);
+  } catch {
+    showCloseMsg('Sin conexión con la consola. Inténtelo de nuevo.', 'error'); ok.disabled = false;
+  }
+});
+
+// ───── inicio rápido: abre herramientas de Windows con Windows+R ─────
+$('squick').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-run]');
+  const s = session;
+  if (!b || !s || viewOnly()) return;
+  if (narrow()) setSide(false);
+  canvas.focus();
+  s.key({ chr: 'r' }, ['Meta']);
+  await new Promise((r) => setTimeout(r, 700));   // que se abra «Ejecutar»
+  for (const ch of b.dataset.run!) { if (session !== s) return; s.key({ seq: ch }, []); await new Promise((r) => setTimeout(r, 15)); }
+  if (session === s) s.key({ control: 'Return' }, []);
+  toast(`Abriendo «${b.textContent}» en el equipo…`);
+});
 
 // ───── ratón ─────
 function rel(e: MouseEvent): [number, number] {
