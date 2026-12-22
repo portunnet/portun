@@ -17,6 +17,8 @@ export class Channel {
   private key: Uint8Array | null = null;
   private sent = 0;
   private recv = 0;
+  /** bytes recibidos por el WebSocket (para el panel «Conexión») */
+  rxBytes = 0;
   onClose: (reason: string) => void = () => {};
 
   private constructor(ws: WebSocket) {
@@ -24,6 +26,7 @@ export class Channel {
     ws.binaryType = 'arraybuffer';
     ws.onmessage = (e) => {
       let b: Uint8Array = new Uint8Array(e.data as ArrayBuffer);
+      this.rxBytes += b.length;
       if (this.key && b.length > 1) {
         this.recv += 1;
         b = sodium.crypto_secretbox_open_easy(b, nonce(this.recv), this.key);

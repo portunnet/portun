@@ -76,6 +76,8 @@ export class Session {
 
   /** para abrir la sesión de archivos con la misma contraseña */
   get credential() { return this.cred; }
+  /** códec de video en uso y bytes recibidos, para el panel «Conexión» */
+  get stats() { return { codec: this.codec, rxBytes: this.ch?.rxBytes ?? 0 }; }
 
   send(m: Msg) { this.ch?.send(m); }
   get buffered() { return this.ch?.buffered ?? 0; }

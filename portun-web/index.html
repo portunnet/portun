@@ -24,6 +24,8 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" class="fill"/><circle cx="12" cy="12" r="1.3" class="fill"/><circle cx="19" cy="12" r="1.3" class="fill"/></symbol>
     <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h6v16h-6M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-side" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM15 4v16"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
   </svg>
   <header>
@@ -82,6 +84,7 @@
           <button id="restart" type="button">Reiniciar equipo</button>
         </div>
       </details>
+      <button id="sidebtn" type="button" class="ib" title="Panel de la sesión: equipo, vista, monitores y conexión" aria-label="Panel de la sesión" aria-pressed="false" aria-controls="side"><svg><use href="#i-side"/></svg></button>
       <button id="hangup" type="button" class="ib danger" title="Desconectar" aria-label="Desconectar"><svg><use href="#i-exit"/></svg></button>
     </nav>
   </header>
@@ -110,7 +113,46 @@
       <form id="chatform"><input id="chatmsg" aria-label="Mensaje" autocomplete="off" maxlength="2000"><button type="submit">Enviar</button></form>
     </aside>
     <input id="kbdin" aria-hidden="true" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <canvas id="screen" tabindex="0" hidden aria-label="Pantalla del equipo remoto"></canvas>
+    <div id="viewport"><canvas id="screen" tabindex="0" hidden aria-label="Pantalla del equipo remoto"></canvas></div>
+    <aside id="side" hidden aria-label="Panel de la sesión">
+      <div class="shead">
+        <div class="sname"><strong id="shost"></strong><span id="suser" class="muted small"></span><span class="muted small">ID <span id="sid"></span></span></div>
+        <button type="button" id="sclose" class="ib" title="Ocultar el panel" aria-label="Ocultar el panel"><svg><use href="#i-right"/></svg></button>
+      </div>
+      <section aria-labelledby="sh-view">
+        <h3 id="sh-view">Vista</h3>
+        <div class="seg" role="group" aria-labelledby="sh-view">
+          <button type="button" id="vfit" aria-pressed="true" title="La imagen entera, ajustada a la ventana">Ajustar</button>
+          <button type="button" id="vreal" aria-pressed="false" title="Un punto del equipo por cada punto de su pantalla, con barras de desplazamiento: para leer letra pequeña">Tamaño real</button>
+        </div>
+      </section>
+      <section id="smonwrap" hidden aria-labelledby="sh-mon">
+        <h3 id="sh-mon">Monitores</h3>
+        <div id="smons" class="mons" role="group" aria-labelledby="sh-mon"></div>
+      </section>
+      <section aria-labelledby="sh-act">
+        <h3 id="sh-act">Acciones</h3>
+        <div class="acts">
+          <button type="button" data-do="chatbtn"><svg aria-hidden="true"><use href="#i-chat"/></svg>Chat</button>
+          <button type="button" data-do="filesbtn"><svg aria-hidden="true"><use href="#i-files"/></svg>Archivos</button>
+          <button type="button" data-do="termbtn"><svg aria-hidden="true"><use href="#i-term"/></svg>Terminal</button>
+          <button type="button" data-do="typebtn"><svg aria-hidden="true"><use href="#i-kbd"/></svg>Escribir texto</button>
+          <button type="button" data-do="cad"><svg aria-hidden="true"><use href="#i-keys"/></svg>Ctrl+Alt+Supr</button>
+          <button type="button" data-do="shot"><svg aria-hidden="true"><use href="#i-shot"/></svg>Captura de pantalla</button>
+          <button type="button" data-do="restart" class="warn"><svg aria-hidden="true"><use href="#i-exit"/></svg>Reiniciar equipo</button>
+        </div>
+      </section>
+      <section aria-labelledby="sh-net">
+        <h3 id="sh-net">Conexión</h3>
+        <dl class="stats">
+          <dt>Retardo</dt><dd id="st-lat">—</dd>
+          <dt>Imágenes por segundo</dt><dd id="st-fps">—</dd>
+          <dt>Datos recibidos</dt><dd id="st-bw">—</dd>
+          <dt>Resolución</dt><dd id="st-res">—</dd>
+          <dt>Códec</dt><dd id="st-codec">—</dd>
+        </dl>
+      </section>
+    </aside>
     <div id="fsbar" role="toolbar" aria-label="Pantalla completa">
       <button type="button" id="fskbd" class="ib txt"><svg aria-hidden="true"><use href="#i-kbd"/></svg>Teclado</button>
       <button type="button" id="fsmenu" class="ib txt"><svg aria-hidden="true"><use href="#i-menu"/></svg>Opciones</button>

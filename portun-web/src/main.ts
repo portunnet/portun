@@ -70,6 +70,7 @@ function reset() {
   $<HTMLInputElement>('block').checked = false;
   $('lat').textContent = '';
   canvas.hidden = true;
+  resetSide();
   tools.hidden = true;
   pwForm.hidden = true;
   form.hidden = false;
@@ -151,6 +152,7 @@ function startSession(reuse: Credential | null) {
       mon.replaceChildren(...i.displays.map((d, n) => new Option(`${n + 1}${d.width ? ` · ${d.width}×${d.height}` : ''}`, String(n))));
       mon.value = String(i.current);
       $('monwrap').hidden = i.displays.length < 2;
+      showSide(i, id);
       session?.setQuality($<HTMLSelectElement>('quality').value as 'Best');
       if ($<HTMLInputElement>('sound').checked) session?.setAudio(true);
       if ($<HTMLInputElement>('lockend').checked) session?.lockAfter(true);
@@ -167,8 +169,10 @@ function startSession(reuse: Credential | null) {
     frame: (f) => {
       if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
         canvas.width = f.displayWidth; canvas.height = f.displayHeight;
+        applyView();
       }
       ctx.drawImage(f, 0, 0);
+      frames++;
       f.close();
       if (status.textContent) setStatus('');
     },
@@ -177,8 +181,8 @@ function startSession(reuse: Credential | null) {
     audioFormat: (f) => player.format(f),
     audio: (d) => player.push(d),
     voiceCall: (on) => { if (on) void callAccepted(); else endCall(true); },
-    display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
-    delay: (ms) => { $('lat').textContent = `${ms} ms`; },
+    display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); markMon(n); },
+    delay: (ms) => { $('lat').textContent = `${ms} ms`; $('st-lat').textContent = `${ms} ms`; },
     closed: (r) => {
       diag('main', 'cerrada', r);
       stopRec();   // cada conexión es una grabación: la reconexión empieza otra
@@ -262,7 +266,7 @@ $('typeform').addEventListener('submit', async (e) => {
   if (enter && session === s) s.key({ control: 'Return' }, []);
 });
 $('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
-$<HTMLSelectElement>('monitor').addEventListener('change', (e) => { session?.switchDisplay(Number((e.target as HTMLSelectElement).value)); canvas.focus(); });
+$<HTMLSelectElement>('monitor').addEventListener('change', (e) => { const n = Number((e.target as HTMLSelectElement).value); session?.switchDisplay(n); markMon(n); canvas.focus(); });
 $<HTMLSelectElement>('quality').addEventListener('change', (e) => { session?.setQuality((e.target as HTMLSelectElement).value as 'Best'); canvas.focus(); });
 $<HTMLInputElement>('sound').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
@@ -398,6 +402,107 @@ for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
     if (!(document.fullscreenElement ?? d.webkitFullscreenElement) && document.body.classList.contains('full')) setFull(false);
   });
 }
+
+// ───── panel lateral: equipo, vista, monitores, acciones y conexión ─────
+const side = $<HTMLElement>('side');
+const viewport = $<HTMLDivElement>('viewport');
+const ui = JSON.parse(localStorage.getItem('portun-web-ui') || '{}') as { side?: boolean; real?: boolean };
+const narrow = () => matchMedia('(max-width: 900px), (max-height: 500px)').matches;
+// en pantallas anchas el panel empieza abierto (o como lo dejó el técnico); en celulares, cerrado
+let sideOpen = ui.side ?? !narrow();
+let realSize = !!ui.real;
+let frames = 0;
+let lastRx = 0;
+let statTimer: ReturnType<typeof setInterval> | null = null;
+const saveUi = () => localStorage.setItem('portun-web-ui', JSON.stringify({ side: sideOpen, real: realSize }));
+
+function setSide(open: boolean, remember = true) {
+  sideOpen = open;
+  const show = open && !canvas.hidden;
+  side.hidden = !show;
+  document.body.classList.toggle('side', show);
+  $('sidebtn').setAttribute('aria-pressed', String(show));
+  if (remember) saveUi();
+}
+// «Tamaño real»: un punto remoto por cada punto físico de esta pantalla; «Ajustar»: la imagen entera
+function applyView() {
+  viewport.classList.toggle('real', realSize);
+  $('vfit').setAttribute('aria-pressed', String(!realSize));
+  $('vreal').setAttribute('aria-pressed', String(realSize));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = realSize ? `${canvas.width / dpr}px` : '';
+  canvas.style.height = realSize ? `${canvas.height / dpr}px` : '';
+  $('st-res').textContent = canvas.width ? `${canvas.width}×${canvas.height}` : '—';
+}
+function setReal(on: boolean) { realSize = on; applyView(); saveUi(); canvas.focus(); }
+
+type Info = Parameters<import('./session').SessionEvents['connected']>[0];
+function showSide(i: Info, id: string) {
+  $('shost').textContent = i.hostname || id;
+  $('suser').textContent = i.username ? `Usuario: ${i.username}` : 'Sin usuario con sesión iniciada';
+  $('sid').textContent = id.replace(/(\d{3})(?=\d)/g, '$1 ');
+  const mons = $('smons');
+  mons.replaceChildren(...i.displays.map((d, n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.n = String(n);
+    b.title = `Ver el monitor ${n + 1}`;
+    const num = document.createElement('b'); num.textContent = String(n + 1);
+    b.append(num);
+    if (d.width) { const r = document.createElement('small'); r.textContent = `${d.width}×${d.height}`; b.append(r); }
+    b.addEventListener('click', () => { session?.switchDisplay(n); $<HTMLSelectElement>('monitor').value = String(n); markMon(n); canvas.focus(); });
+    return b;
+  }));
+  $('smonwrap').hidden = i.displays.length < 2;
+  markMon(i.current);
+  setSide(sideOpen, false);
+  applyView();
+  frames = 0; lastRx = session?.stats.rxBytes ?? 0;
+  if (!statTimer) statTimer = setInterval(updateStats, 1000);
+}
+function markMon(n: number) {
+  for (const b of $('smons').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.n === String(n)));
+}
+const CODECS: Record<string, string> = { vp09: 'VP9', avc1: 'H.264', av01: 'AV1', vp8: 'VP8' };
+function fmtRate(bytesPerSec: number) {
+  const bits = bytesPerSec * 8;
+  return bits < 1e6 ? `${Math.round(bits / 1e3)} kbit/s` : `${(bits / 1e6).toFixed(1)} Mbit/s`;
+}
+function updateStats() {
+  const st = session?.stats;
+  if (!st) return;
+  $('st-fps').textContent = String(frames);
+  frames = 0;
+  // una reconexión empieza el contador desde cero
+  const rate = st.rxBytes >= lastRx ? st.rxBytes - lastRx : st.rxBytes;
+  lastRx = st.rxBytes;
+  $('st-bw').textContent = fmtRate(rate);
+  $('st-codec').textContent = CODECS[st.codec.split('.')[0]] ?? (st.codec || '—');
+}
+function resetSide() {
+  if (statTimer) { clearInterval(statTimer); statTimer = null; }
+  side.hidden = true;
+  document.body.classList.remove('side');
+  $('sidebtn').setAttribute('aria-pressed', 'false');
+  for (const k of ['st-lat', 'st-fps', 'st-bw', 'st-res', 'st-codec']) $(k).textContent = '—';
+  $('smons').replaceChildren();
+}
+$('sidebtn').addEventListener('click', () => { setSide(side.hidden); if (side.hidden) canvas.focus(); });
+$('sclose').addEventListener('click', () => { setSide(false); canvas.focus(); });
+$('vfit').addEventListener('click', () => setReal(false));
+$('vreal').addEventListener('click', () => setReal(true));
+// las acciones del panel usan los mismos botones de la barra (mismas comprobaciones y avisos)
+side.querySelector('.acts')!.addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]')?.dataset.do;
+  if (!id) return;
+  if (narrow()) setSide(false);
+  $(id).click();
+});
+side.addEventListener('keydown', (e) => { if (e.key === 'Escape' && narrow()) { setSide(false); canvas.focus(); } });
+// en celulares, tocar la pantalla remota cierra el panel
+canvas.addEventListener('pointerdown', () => { if (narrow() && !side.hidden) setSide(false, false); });
+// al cambiar el zoom o mover la ventana a otro monitor se recalcula el tamaño real
+window.addEventListener('resize', () => { if (realSize) applyView(); });
 
 // ───── ratón ─────
 function rel(e: MouseEvent): [number, number] {
