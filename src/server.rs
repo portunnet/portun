@@ -304,7 +304,19 @@ async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()>
             ..Default::default()
         });
         timeout(CONNECT_TIMEOUT, stream.send(&msg_out)).await??;
-        match timeout(CONNECT_TIMEOUT, stream.next()).await? {
+        // Portun: the relay may deliver keep-alive frames (0-1 bytes) before the controller's
+        // public key, mostly when one side waited for the other. Taking one as the answer used
+        // to leave the connection unencrypted on this side and the login unanswered.
+        let first = timeout(CONNECT_TIMEOUT, async {
+            loop {
+                match stream.next().await {
+                    Some(Ok(bytes)) if bytes.len() <= 1 => continue,
+                    other => break other,
+                }
+            }
+        })
+        .await?;
+        match first {
             Some(res) => {
                 let bytes = res?;
                 if let Ok(msg_in) = Message::parse_from_bytes(&bytes) {
