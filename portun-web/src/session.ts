@@ -68,6 +68,8 @@ export class Session {
   private quality: 'Best' | 'Balanced' | 'Low' = 'Balanced';
   private stopped = false;
   private cred: Credential | null = null;
+  /** aviso si el equipo no contesta al inicio de sesión */
+  private loginTimer: ReturnType<typeof setTimeout> | null = null;
   private audioOn = false;
   private calling = false;
 
@@ -93,9 +95,12 @@ export class Session {
 
   stop() {
     this.stopped = true;
+    this.clearLoginTimer();
     this.ch?.close();
     this.decoder?.close();
   }
+
+  private clearLoginTimer() { if (this.loginTimer) { clearTimeout(this.loginTimer); this.loginTimer = null; } }
 
   private async run() {
     this.ev.status('Buscando el equipo…');
@@ -177,6 +182,13 @@ export class Session {
     const p2 = p1 ? await sha256(p1, this.hash.challenge ?? '') : new Uint8Array(0);
     this.cred = { salt, p1 };
     this.ev.status(p1 ? 'Iniciando sesión…' : 'Esperando que el usuario del equipo acepte…');
+    // con contraseña el equipo contesta en segundos; si calla, se explica por qué puede ser (sin cortar: aún puede responder)
+    this.clearLoginTimer();
+    if (p1) this.loginTimer = setTimeout(() => {
+      this.loginTimer = null;
+      if (!this.stopped) this.ev.status('El equipo no responde al inicio de sesión. Suele pasar cuando no tiene una sesión de usuario disponible '
+        + '(por ejemplo, un servidor con el usuario conectado por escritorio remoto) o cuando pide verificación en dos pasos. Seguimos esperando…');
+    }, 20_000);
     const base = { username: this.id, password: p2, my_id: 'web', my_name: this.myName, version: VERSION, my_platform: 'Web' };
     this.ch?.send({
       login_request: this.kind === 'files'
@@ -204,6 +216,7 @@ export class Session {
         else this.ev.needPassword(false);
       }
       else if (m.login_response) {
+        this.clearLoginTimer();
         const r = m.login_response;
         if (r.error) {
           if (/wrong password/i.test(r.error)) this.ev.needPassword(true);
