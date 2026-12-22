@@ -579,6 +579,18 @@ extern "C"
         return *reinterpret_cast<const USHORT *>(buffer) == WTS_PROTOCOL_TYPE_RDP;
     }
 
+    // Portun: does the session have a signed-in user? A console sitting at the sign-in screen has none.
+    // If the query fails, assume it does (keeps the previous behaviour).
+    static bool session_has_user(DWORD session_id)
+    {
+        LPSTR buffer = nullptr;
+        DWORD bytes = 0;
+        if (!WTSQuerySessionInformationA(WTS_CURRENT_SERVER_HANDLE, session_id, WTSUserName, &buffer, &bytes))
+            return true;
+        std::unique_ptr<char, decltype(&WTSFreeMemory)> name(buffer, WTSFreeMemory);
+        return buffer && buffer[0] != '\0';
+    }
+
     DWORD get_current_session(BOOL include_rdp)
     {
         auto rdp_or_console = WTSGetActiveConsoleSessionId();
@@ -591,6 +603,10 @@ extern "C"
         // https://github.com/rustdesk/rustdesk/discussions/937#discussioncomment-12373814 citrix session
         auto ica = "ica";
         auto nica = strlen(ica);
+        // Portun: an active console without a user (e.g. a cloud server showing its sign-in screen) must not
+        // win over an active remote desktop session where the user is working; it is only the fallback.
+        DWORD console_without_user = 0xFFFFFFFF;
+        bool found_rdp = false;
         if (WTSEnumerateSessionsA(WTS_CURRENT_SERVER_HANDLE, NULL, 1, &pInfos, &count))
         {
             for (DWORD i = 0; i < count; i++)
@@ -603,21 +619,30 @@ extern "C"
                     if (!stricmp(info.pWinStationName, "console"))
                     {
                         auto id = info.SessionId;
-                        WTSFreeMemory(pInfos);
-                        return id;
+                        if (session_has_user(id))
+                        {
+                            WTSFreeMemory(pInfos);
+                            return id;
+                        }
+                        console_without_user = id;
+                        continue;
                     }
                     if (!strnicmp(info.pWinStationName, rdp, nrdp) || !strnicmp(info.pWinStationName, ica, nica))
                     {
                         rdp_or_console = info.SessionId;
+                        found_rdp = true;
                     }
                     else if (is_rdp_session_by_protocol(info.SessionId))
                     {
                         rdp_or_console = info.SessionId;
+                        found_rdp = true;
                     }
                 }
             }
             WTSFreeMemory(pInfos);
         }
+        if (!found_rdp && console_without_user != 0xFFFFFFFF)
+            return console_without_user;
         return rdp_or_console;
     }
 
