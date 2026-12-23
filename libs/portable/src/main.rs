@@ -230,12 +230,13 @@ fn is_windows_7() -> bool {
     false
 }
 
-fn execute(path: PathBuf, args: Vec<String>, _ui: bool) {
+fn execute(path: PathBuf, args: Vec<String>, _ui: bool) -> Option<i32> {
     println!("executing {}", path.display());
     // setup env
     let exe = std::env::current_exe().unwrap_or_default();
     let exe_name = exe.file_name().unwrap_or_default();
     // run executable
+    let wait = args_wait(&args);
     let mut cmd = Command::new(path);
     cmd.args(args);
     #[cfg(windows)]
@@ -257,7 +258,19 @@ fn execute(path: PathBuf, args: Vec<String>, _ui: bool) {
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit());
     }
+    // Portun: an installer run (--update, --silent-install) is waited for and its exit code returned.
+    // Returning at once made a scheduled task or a remote script "finish" while the copy into
+    // Program Files was still running, and Windows ended it half way (a new Portun.exe without its DLLs).
     let _child = cmd.spawn();
+    if wait {
+        return match _child {
+            Ok(mut child) => Some(child.wait().ok().and_then(|s| s.code()).unwrap_or(1)),
+            Err(e) => {
+                eprintln!("{:?}", e);
+                Some(1)
+            }
+        };
+    }
 
     #[cfg(windows)]
     if _ui {
@@ -270,6 +283,13 @@ fn execute(path: PathBuf, args: Vec<String>, _ui: bool) {
             }
         }
     }
+    None
+}
+
+/// Arguments whose run must finish before this packer exits (see `execute`).
+fn args_wait(args: &[String]) -> bool {
+    args.first()
+        .is_some_and(|a| a == "--update" || a == "--silent-install")
 }
 
 fn main() -> Result<(), String> {
@@ -311,7 +331,9 @@ fn main() -> Result<(), String> {
         } else if quick_support {
             args = vec!["--quick_support".to_owned()];
         }
-        execute(exe, args, ui);
+        if let Some(code) = execute(exe, args, ui) {
+            std::process::exit(code);
+        }
     }
     Ok(())
 }
@@ -383,6 +405,16 @@ mod win {
 #[cfg(test)]
 mod meta_tests {
     use super::*;
+
+    #[test]
+    fn installer_runs_are_waited_for() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(args_wait(&a(&["--update"])));
+        assert!(args_wait(&a(&["--silent-install", "--debug"])));
+        assert!(!args_wait(&a(&[])));
+        assert!(!args_wait(&a(&["--install"])));
+        assert!(!args_wait(&a(&["--quick_support"])));
+    }
 
     #[test]
     fn resolve_within_rejects_paths_that_escape() {
