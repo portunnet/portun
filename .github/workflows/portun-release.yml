@@ -62,7 +62,11 @@ jobs:
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
           echo "tag=portun-$ver-r$RUN_ID" >> "$GITHUB_OUTPUT"
 
+      # Si GitHub rechaza crear la versión (p. ej. un 403 por una restricción de la cuenta), se sigue con GitLab,
+      # que es de donde la consola toma la versión recomendada cuando está configurado.
       - name: Publicar
+        id: github
+        continue-on-error: true
         run: |
           set -euo pipefail
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
@@ -107,3 +111,7 @@ jobs:
           body=$(jq -n --arg tag "$TAG" --arg ref "$SHA" --arg name "Portun $VER" --arg desc "$desc" --argjson links "$links"             '{tag_name: $tag, ref: $ref, name: $name, description: $desc, assets: {links: $links}}')
           curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" -d "$body" "$api/releases" > release.json
           echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"
+
+      - name: Aviso si GitHub no la publicó
+        if: steps.github.outcome == 'failure'
+        run: echo "::warning::La versión no se pudo publicar en GitHub (ver el paso «Publicar»); sí quedó en GitLab."
