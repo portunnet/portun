@@ -29,7 +29,12 @@ jobs:
           gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json workflowName,conclusion,headSha,headBranch > run.json
           cat run.json
           [ "$(jq -r .workflowName run.json)" = "Portun - Windows x64" ] || { echo "No es una compilación de Portun"; exit 1; }
-          [ "$(jq -r .conclusion run.json)" = "success" ] || { echo "La compilación no terminó bien"; exit 1; }
+          # Basta con que termine bien el job de Windows (el instalador que se publica). Los de Android y
+          # macOS son opcionales: si faltan, la versión sale sin sus APK o DMG. Un macOS sin máquina
+          # (cancelado) deja la compilación en «failure» sin afectar al instalador de Windows.
+          win=$(gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.name == "x86_64-pc-windows-msvc") | .conclusion] | last')
+          [ "$win" = "success" ] || { echo "El job de Windows de la compilación no terminó bien ($win)"; exit 1; }
+          [ "$(jq -r .conclusion run.json)" = "success" ] || echo "Aviso: la compilación tiene jobs fallidos o cancelados; solo se publican los paquetes que sí se generaron."
           echo "sha=$(jq -r .headSha run.json)" >> "$GITHUB_OUTPUT"
           echo "branch=$(jq -r .headBranch run.json)" >> "$GITHUB_OUTPUT"
 
