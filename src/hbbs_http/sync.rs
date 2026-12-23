@@ -398,9 +398,22 @@ async fn start_hbbs_sync_async() {
                 // Portun: lo que este programa sabe hacer si la consola lo pide
                 #[cfg(windows)]
                 let portun_monitor = crate::platform::is_installed();
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    // "logs": the console may ask for the logs (sent with «Enviar registros»)
+                    #[allow(unused_mut)]
+                    let mut caps: Vec<&str> = vec!["logs"];
+                    #[cfg(windows)]
+                    if portun_monitor {
+                        caps.extend(["restart", "monitor"]);
+                        if crate::portun_exec::enabled() {
+                            caps.push("exec");
+                        }
+                    }
+                    v["portun_caps"] = json!(caps);
+                }
                 #[cfg(windows)]
                 if portun_monitor {
-                    v["portun_caps"] = if crate::portun_exec::enabled() { json!(["restart", "monitor", "exec"]) } else { json!(["restart", "monitor"]) };
                     if let Some(m) = crate::portun_monitor::metrics_if_due() {
                         v["portun_metrics"] = m;
                     }
@@ -488,6 +501,11 @@ async fn start_hbbs_sync_async() {
                                 }
                                 crate::portun_monitor::inventory_done();
                             });
+                        }
+                        // Portun: la consola pide los registros; se suben al inicio de la próxima vuelta
+                        if rsp.remove("portun_logs").is_some() {
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            Config::set_option("portun-send-logs".to_owned(), "Y".to_owned());
                         }
                         // Portun: la consola pide reiniciar el servicio de este equipo
                         if rsp.remove("portun_restart").is_some() {
