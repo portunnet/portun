@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show InternetAddress, Socket; // Portun: diagnóstico de «No está listo»
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,10 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcStopped = Get.find<RxBool>(tag: 'stop-service');
   final _svcIsUsingPublicServer = true.obs;
   Timer? _updateTimer;
+  // Portun: causa concreta cuando el equipo no está listo (sin internet, servidor sin respuesta, puerto bloqueado)
+  final _portunDiag = ''.obs;
+  bool _portunDiagRunning = false;
+  DateTime? _portunDiagAt;
 
   double get em => 14.0;
   double? get height => bind.isIncomingOnly() ? null : em * 3;
@@ -125,10 +130,11 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                         : Color.fromARGB(255, 224, 79, 95)),
               ),
             ).marginSymmetric(horizontal: em),
-            Container(
-              width: isIncomingOnly ? 226 : null,
-              child: _buildConnStatusMsg(),
-            ),
+            // Portun: con la ventana normal el texto ocupa el ancho disponible (puede llevar «Volver a comprobar»)
+            if (isIncomingOnly)
+              Container(width: 226, child: _buildConnStatusMsg())
+            else
+              Flexible(child: _buildConnStatusMsg()),
             // stop
             if (!isIncomingOnly) startServiceWidget(),
             // ready && public
@@ -155,16 +161,74 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
   _buildConnStatusMsg() {
     widget.onSvcStatusChanged?.call();
-    return Text(
+    final notReady = !_svcStopped.value &&
+        stateGlobal.svcStatus.value == SvcStatus.notReady;
+    final text = Text(
       _svcStopped.value
           ? translate("Service is not running")
           : stateGlobal.svcStatus.value == SvcStatus.connecting
               ? translate("connecting_status")
-              : stateGlobal.svcStatus.value == SvcStatus.notReady
-                  ? translate("not_ready_status")
+              : notReady
+                  ? (_portunDiag.value.isNotEmpty
+                      ? _portunDiag.value
+                      : translate("not_ready_status"))
                   : translate('Ready'),
       style: TextStyle(fontSize: em),
+      maxLines: bind.isIncomingOnly() ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
     );
+    if (!notReady || bind.isIncomingOnly()) return text;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: text),
+      InkWell(
+        onTap: _portunDiagRunning ? null : () => _portunDiagnose(force: true),
+        child: Text(portunT('Volver a comprobar', 'Check again'),
+            style: TextStyle(decoration: TextDecoration.underline, fontSize: em)),
+      ).marginOnly(left: em),
+    ]);
+  }
+
+  /// Portun: por qué no conecta. Resuelve el nombre del servidor y prueba su puerto TCP (21116 si no se indica otro).
+  /// Se repite cada 30 s mientras siga sin estar listo; no cambia nada, solo informa.
+  Future<void> _portunDiagnose({bool force = false}) async {
+    if (_portunDiagRunning) return;
+    if (!force && _portunDiagAt != null &&
+        DateTime.now().difference(_portunDiagAt!) < const Duration(seconds: 30)) return;
+    _portunDiagRunning = true;
+    String msg = '';
+    try {
+      final server = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
+      if (server.isNotEmpty) {
+        var host = server;
+        var port = 21116;
+        final m = RegExp(r'^([^\[\]:]+):(\d+)$').firstMatch(server);
+        if (m != null) {
+          host = m.group(1)!;
+          port = int.parse(m.group(2)!);
+        }
+        try {
+          await InternetAddress.lookup(host).timeout(const Duration(seconds: 5));
+        } catch (_) {
+          msg = portunT('Sin internet: no se encuentra el servidor de Portun. Revise el cable, el wifi o el DNS.',
+              'No internet: the Portun server cannot be found. Check the cable, Wi-Fi or DNS.');
+        }
+        if (msg.isEmpty) {
+          try {
+            final s = await Socket.connect(host, port, timeout: const Duration(seconds: 5));
+            s.destroy();
+            msg = portunT('El servidor de Portun responde; el equipo todavía no termina de registrarse.',
+                'The Portun server answers; this device has not finished registering yet.');
+          } catch (_) {
+            msg = portunT('El servidor de Portun no responde (puerto $port): puede bloquearlo un firewall, un proxy o el antivirus.',
+                'The Portun server does not answer (port $port): a firewall, proxy or antivirus may be blocking it.');
+          }
+        }
+      }
+    } finally {
+      _portunDiagRunning = false;
+      _portunDiagAt = DateTime.now();
+      if (mounted) _portunDiag.value = msg;
+    }
   }
 
   updateStatus() async {
@@ -179,6 +243,13 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
       stateGlobal.svcStatus.value = SvcStatus.ready;
     } else {
       stateGlobal.svcStatus.value = SvcStatus.notReady;
+    }
+    // Portun: sin listo, buscar la causa (cada 30 s); listo, olvidarla
+    if (stateGlobal.svcStatus.value == SvcStatus.notReady && !_svcStopped.value) {
+      _portunDiagnose();
+    } else if (_portunDiag.value.isNotEmpty) {
+      _portunDiag.value = '';
+      _portunDiagAt = null;
     }
     _svcIsUsingPublicServer.value = await bind.mainIsUsingPublicServer();
     try {

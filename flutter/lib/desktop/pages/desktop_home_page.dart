@@ -26,7 +26,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
-import '../widgets/button.dart';
 import '../../common/widgets/portun_cobrand.dart';
 import '../../common/widgets/portun_help.dart';
 
@@ -96,7 +95,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       const PortunBrandBanner(), // Portun: marca del cliente en el soporte rápido
       buildTip(context),
       if (!isOutgoingOnly) _portunIdCard(context),
-      FutureBuilder<Widget>(
+    ];
+    final helpCards = FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
         builder: (_, data) {
@@ -113,8 +113,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             return const Offstage();
           }
         },
-      ),
-    ];
+      );
+    // Portun: con la ventana normal el aviso va fijo al pie del panel (antes quedaba cortado al final del desplazamiento)
+    if (isIncomingOnly) children.add(helpCards);
     if (isIncomingOnly) {
       children.addAll([
         Divider(),
@@ -133,7 +134,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
+        width: isIncomingOnly ? 280.0 : 244.0, // Portun: 244 (antes 200) para que la tarjeta no se apriete
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
@@ -149,6 +150,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ),
                   ),
                 ),
+                if (!isIncomingOnly) helpCards,
                 _portunTagline(context, isOutgoingOnly),
               ],
             ),
@@ -258,6 +260,41 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  /// Portun: botón Copiar (icono) con aviso «Copiado».
+  Widget _portunCopyButton(BuildContext context, String Function() text, String tip) {
+    final c = Theme.of(context).textTheme.titleLarge?.color;
+    return Tooltip(
+      message: tip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () {
+          final t = text().trim();
+          if (t.isEmpty || t == translate('Generating ...')) return;
+          Clipboard.setData(ClipboardData(text: t));
+          showToast(translate('Copied'));
+        },
+        child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: Icon(Icons.copy_rounded, size: 18, color: c?.withOpacity(0.55))),
+      ),
+    );
+  }
+
+  /// Portun: botón secundario compacto; el texto cabe en una línea o se acorta con «…».
+  Widget _portunSmallButton(IconData icon, String label, String tip, VoidCallback onTap) {
+    return Tooltip(
+      message: tip,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 16),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+        style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8)),
+      ),
+    );
+  }
+
   Widget _portunQrButton(BuildContext context) {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     return InkWell(
@@ -363,6 +400,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
                         Row(mainAxisSize: MainAxisSize.min, children: [
+                          _portunCopyButton(context, () => model.serverId.text,
+                              _pt('Copiar el ID', 'Copy ID')),
                           _portunQrButton(context),
                           buildPopupMenu(context),
                         ]),
@@ -489,6 +528,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ),
                       ),
                       if (showOneTime)
+                        _portunCopyButton(context, () => model.serverPasswd.text,
+                                _pt('Copiar la contraseña', 'Copy password'))
+                            .marginOnly(right: 4, top: 4),
+                      if (showOneTime)
                         AnimatedRotationWidget(
                           onPressed: () => bind.mainUpdateTemporaryPassword(),
                           child: Tooltip(
@@ -499,8 +542,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   Icons.refresh,
                                   color: refreshHover.value
                                       ? textColor
-                                      : Color(0xFFDDDDDD),
-                                  size: 22,
+                                      : textColor?.withOpacity(0.55),
+                                  size: 20,
                                 ))),
                           ),
                           onHover: (value) => refreshHover.value = value,
@@ -514,8 +557,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 Icons.edit,
                                 color: editHover.value
                                     ? textColor
-                                    : Color(0xFFDDDDDD),
-                                size: 22,
+                                    : textColor?.withOpacity(0.55),
+                                size: 20,
                               ).marginOnly(right: 8, top: 4),
                             ),
                           ),
@@ -525,36 +568,35 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ),
                     ],
                   ),
-                  // Portun: accesos visibles a la contraseña fija y a los ajustes
+                  // Portun: «Pedir ayuda» (abre un ticket en la consola), a todo el ancho
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => portunAskHelp(context),
+                      icon: const Icon(Icons.support_agent, size: 18),
+                      label: Text(_pt('Pedir ayuda', 'Ask for help')),
+                      style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 12)),
+                    ),
+                  ).marginOnly(top: 2, bottom: 6, right: 6),
+                  // Portun: accesos a la contraseña fija y a los ajustes, en una fila (el texto nunca parte en dos)
                   if (!bind.isDisableSettings())
-                    Wrap(spacing: 6, runSpacing: 4, children: [
-                      OutlinedButton.icon(
-                        onPressed: () => setPasswordDialog(),
-                        icon: const Icon(Icons.lock_outline, size: 16),
-                        label: Text(_pt('Fijar contraseña', 'Set password')),
-                        style: OutlinedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 10)),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => DesktopSettingPage.switch2page(
-                            SettingsTabKey.general),
-                        icon: const Icon(Icons.settings_outlined, size: 16),
-                        label: Text(_pt('Ajustes', 'Settings')),
-                        style: OutlinedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 10)),
-                      ),
-                    ]).marginOnly(bottom: 4),
-                  // Portun: «Pedir ayuda» (abre un ticket en la consola)
-                  FilledButton.tonalIcon(
-                    onPressed: () => portunAskHelp(context),
-                    icon: const Icon(Icons.support_agent, size: 18),
-                    label: Text(_pt('Pedir ayuda', 'Ask for help')),
-                    style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 12)),
-                  ).marginOnly(bottom: 4),
+                    Row(children: [
+                      Expanded(
+                          child: _portunSmallButton(
+                              Icons.lock_outline,
+                              _pt('Contraseña', 'Password'),
+                              _pt('Fijar una contraseña permanente', 'Set a permanent password'),
+                              () => setPasswordDialog())),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: _portunSmallButton(
+                              Icons.settings_outlined,
+                              _pt('Ajustes', 'Settings'),
+                              _pt('Abrir los ajustes de Portun', 'Open Portun settings'),
+                              () => DesktopSettingPage.switch2page(SettingsTabKey.general))),
+                    ]).marginOnly(bottom: 4, right: 6),
                 ],
               ),
             ),
@@ -851,10 +893,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return Stack(
       children: [
         Container(
+          // Portun: tarjeta con márgenes y esquinas como la del ID (antes de borde a borde)
           margin: EdgeInsets.fromLTRB(
-              0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
+              12, marginTop, 10, bind.isIncomingOnly() ? marginTop : 2),
           child: Container(
               decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
                   gradient: LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
@@ -863,20 +907,25 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   Color(0xFF7A4119), // Portun: cobre oscuro
                 ],
               )),
-              padding: EdgeInsets.all(14),
+              padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: (title.isNotEmpty
                           ? <Widget>[
-                              Center(
-                                  child: Text(
-                                translate(title),
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15),
-                              ).marginOnly(bottom: 6)),
+                              Row(children: [
+                                const Icon(Icons.info_outline, size: 16, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                    child: Text(
+                                  translate(title),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14),
+                                )),
+                                if (closeButton == true) const SizedBox(width: 22),
+                              ]).marginOnly(bottom: 6),
                             ]
                           : <Widget>[]) +
                       <Widget>[
@@ -888,25 +937,25 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 color: Colors.white,
                                 fontWeight: FontWeight.normal,
                                 fontSize: 12.5),
-                          ).marginOnly(bottom: 12)
+                          ).marginOnly(bottom: 10)
                       ] +
                       (btnText.isNotEmpty
                           ? <Widget>[
-                              Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    FixedWidthButton(
-                                      width: 150,
-                                      padding: 6,
-                                      isOutline: true,
-                                      text: translate(btnText),
-                                      textColor: Colors.white,
-                                      borderColor: Colors.white,
-                                      textSize: 16,
-                                      radius: 10,
-                                      onTap: onPressed,
-                                    )
-                                  ])
+                              // Portun: botón a todo el ancho de la tarjeta
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton(
+                                  onPressed: onPressed,
+                                  style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: const BorderSide(color: Colors.white),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10)),
+                                      padding: const EdgeInsets.symmetric(vertical: 10)),
+                                  child: Text(translate(btnText),
+                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                                ),
+                              )
                             ]
                           : <Widget>[]) +
                       (help != null
@@ -928,9 +977,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ),
         if (closeButton != null && closeButton == true)
           Positioned(
-            top: 18,
-            right: 0,
+            top: marginTop + 2,
+            right: 12,
             child: IconButton(
+              tooltip: translate('Close'),
+              visualDensity: VisualDensity.compact,
               icon: Icon(
                 Icons.close,
                 color: Colors.white,

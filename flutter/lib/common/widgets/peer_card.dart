@@ -22,7 +22,8 @@ typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
 
 enum PeerUiType { grid, tile, list }
 
-final peerCardUiType = PeerUiType.grid.obs;
+// Portun: vista compacta por defecto (icono, en línea, alias o ID y nombre del equipo); el usuario puede cambiarla
+final peerCardUiType = PeerUiType.tile.obs;
 
 bool? hideUsernameOnCard;
 
