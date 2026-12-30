@@ -1,6 +1,6 @@
 [package]
 name = "portun"
-version = "2.0.7"
+version = "2.0.8"
 authors = ["Portun <contacto@portun.net>"]
 edition = "2021"
 build= "build.rs"
