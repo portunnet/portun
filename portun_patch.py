@@ -46,6 +46,8 @@ Qué cambia:
      sin firmar como artefacto de prueba (no se publica hasta tener la cuenta de Apple Developer).
   64. Fase 10 (portun_fase10.py): sincronización con lo que se cambió directo en el repositorio
      (CI de macOS/iOS, publicar versión, instalador que espera, registros a pedido, pantalla principal 2.0.5).
+  65. Fase 11 (portun_fase11.py): la bandeja de Windows muestra si el equipo está conectado al servidor
+     (texto al pasar el mouse y punto ámbar sin conexión), además de las sesiones remotas activas.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -1190,4 +1192,6 @@ Componentes de terceros incluidos (copias en terceros/, detalle en terceros/LEEM
 ''')
 # Fase 10 (sincronización con los cambios hechos directo en el repositorio): en portun_fase10.py.
 exec((Path(__file__).resolve().parent / 'portun_fase10.py').read_text(encoding='utf-8'))
+# Fase 11 (bandeja: conexión con el servidor): en portun_fase11.py.
+exec((Path(__file__).resolve().parent / 'portun_fase11.py').read_text(encoding='utf-8'))
 print('listo')
