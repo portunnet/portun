@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart'; // Portun: ID con espacios
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
@@ -467,9 +468,10 @@ class _CmHeaderState extends State<_CmHeader>
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
+          // Portun: cabecera con el cobre de la marca (el texto blanco se lee con contraste AA)
           colors: [
-            Color(0xff00bfe1),
-            Color(0xff0071ff),
+            Color(0xffa35722),
+            Color(0xff7a3d14),
           ],
         ),
       ),
@@ -502,7 +504,7 @@ class _CmHeaderState extends State<_CmHeader>
                 )),
                 FittedBox(
                   child: Text(
-                    "(${client.peerId})",
+                    "(${formatID(client.peerId)})", // Portun: 418 553 344, como en la pantalla principal
                     style: TextStyle(color: Colors.white, fontSize: 14),
                   ),
                 ),
@@ -1087,6 +1089,27 @@ class _CmControlPanel extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        // Portun: antes de aceptar, recordar al usuario que solo acepte a quien reconoce (estafas de «soporte»)
+        if (showAccept)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.shield_outlined, size: 16, color: MyTheme.accent).marginOnly(right: 6, top: 1),
+                Expanded(
+                  child: Text(
+                    portunT(
+                        'Acepte solo si reconoce a quien se conecta, por ejemplo el técnico de soporte con quien habló. '
+                            'Podrá ver y controlar este equipo; puede cortar en cualquier momento con «Desconectar».',
+                        'Only accept if you know who is connecting, for example the support technician you spoke with. '
+                            'They will be able to see and control this computer; you can end it at any time with "Disconnect".'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Offstage(
           offstage: !showElevation || !showAccept,
           child: buildButton(context, color: Colors.green[700], onClick: () {

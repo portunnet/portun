@@ -30,6 +30,8 @@ Qué cambia:
   53. Terminal: si PowerShell no muestra nada en 10 s, se abre el Símbolo del sistema.
   54. Copiar y pegar archivos con varias conexiones a la vez (una del cliente web no lo apaga).
   55. La X de la ventana de conexión del usuario la minimiza en vez de cortar la sesión.
+  55b. Ventana de conexión del usuario: cabecera con el cobre de Portun, ID con espacios y aviso
+       «acepte solo si reconoce a quien se conecta» antes de aceptar.
   56. Bloquear el equipo al terminar la sesión cuando la estrategia de la consola lo impone.
   57. «Pedir ayuda» en la pantalla principal: abre un ticket en la consola de soporte.
   58. «Mis pedidos»: el usuario ve el estado de sus tickets (diálogo «Pedir ayuda»).

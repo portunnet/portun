@@ -519,6 +519,58 @@ once(SP,
     }
 ''', 'Portun: con conexiones abiertas, la X solo minimiza')
 
+print('55b. ventana de conexión del usuario: colores de Portun, ID con espacios y aviso antes de aceptar')
+once(SP, "import 'package:flutter_hbb/common/widgets/audio_input.dart';\n",
+"import 'package:flutter_hbb/common/widgets/audio_input.dart';\n"
+"import 'package:flutter_hbb/common/formatter/id_formatter.dart'; // Portun: ID con espacios\n",
+'Portun: ID con espacios')
+once(SP,
+'''          colors: [
+            Color(0xff00bfe1),
+            Color(0xff0071ff),
+          ],''',
+'''          // Portun: cabecera con el cobre de la marca (el texto blanco se lee con contraste AA)
+          colors: [
+            Color(0xffa35722),
+            Color(0xff7a3d14),
+          ],''', 'Portun: cabecera con el cobre de la marca')
+once(SP,
+'''                    "(${client.peerId})",''',
+'''                    "(${formatID(client.peerId)})", // Portun: 418 553 344, como en la pantalla principal''',
+'Portun: 418 553 344, como en la pantalla principal')
+once(SP,
+'''    final showAccept = model.approveMode != 'password';
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+''',
+'''    final showAccept = model.approveMode != 'password';
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        // Portun: antes de aceptar, recordar al usuario que solo acepte a quien reconoce (estafas de «soporte»)
+        if (showAccept)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.shield_outlined, size: 16, color: MyTheme.accent).marginOnly(right: 6, top: 1),
+                Expanded(
+                  child: Text(
+                    portunT(
+                        'Acepte solo si reconoce a quien se conecta, por ejemplo el técnico de soporte con quien habló. '
+                            'Podrá ver y controlar este equipo; puede cortar en cualquier momento con «Desconectar».',
+                        'Only accept if you know who is connecting, for example the support technician you spoke with. '
+                            'They will be able to see and control this computer; you can end it at any time with "Disconnect".'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+''', 'Portun: antes de aceptar, recordar al usuario')
+
 print('56. bloquear el equipo al terminar la sesión si lo pide la estrategia de la consola')
 CONN = 'src/server/connection.rs'
 once(CONN,
