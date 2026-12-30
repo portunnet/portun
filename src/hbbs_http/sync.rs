@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 const UPLOAD_SYSINFO_TIMEOUT: Duration = Duration::from_secs(120);
+// Portun: cuándo arrancó el servicio (segundos Unix), con el primer latido.
+static PORTUN_STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 const TIME_CONN: Duration = Duration::from_secs(3);
 
 #[cfg(any(not(target_os = "ios"), test))]
@@ -390,6 +392,13 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
+                // Portun: la consola avisa si el servicio se reinicia muchas veces seguidas
+                v["portun_started"] = json!(*PORTUN_STARTED.get_or_init(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0)
+                }));
                 // Portun: clave del despliegue masivo (la consola asigna empresa, estrategia e instalador)
                 let deploy_key = Config::get_option("portun-deploy-key");
                 if !deploy_key.is_empty() {

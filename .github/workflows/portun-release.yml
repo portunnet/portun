@@ -62,16 +62,36 @@ jobs:
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
           echo "tag=portun-$ver-r$RUN_ID" >> "$GITHUB_OUTPUT"
 
+      # Novedades de esta versión: la sección «## X.Y.Z» de NOVEDADES.md en el commit compilado (líneas «- …»).
+      # Van entre <!-- novedades --> y <!-- /novedades --> en la descripción: la consola las muestra.
+      - name: Novedades
+        id: nov
+        env:
+          VER: ${{ steps.files.outputs.ver }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          set -euo pipefail
+          text=""
+          if gh api "repos/$GITHUB_REPOSITORY/contents/NOVEDADES.md?ref=$SHA" -H "Accept: application/vnd.github.raw" > novedades.md 2>/dev/null; then
+            text=$(awk -v v="## $VER" '{sub(/\r$/, "")} $0 == v {on=1; next} /^## / {on=0} on && /^- / {print}' novedades.md | head -n 12)
+          fi
+          [ -n "$text" ] || echo "Aviso: NOVEDADES.md no tiene la sección «## $VER»; la versión sale sin novedades."
+          { echo "text<<NOVEDADES_FIN"; [ -z "$text" ] || printf '<!-- novedades -->\nNovedades:\n%s\n<!-- /novedades -->\n' "$text"; echo "NOVEDADES_FIN"; } >> "$GITHUB_OUTPUT"
+
       # Si GitHub rechaza crear la versión (p. ej. un 403 por una restricción de la cuenta), se sigue con GitLab,
       # que es de donde la consola toma la versión recomendada cuando está configurado.
       - name: Publicar
         id: github
         continue-on-error: true
+        env:
+          NOV: ${{ steps.nov.outputs.text }}
         run: |
           set -euo pipefail
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
           Licencia AGPL-3.0: el código fuente de esta versión es el de ese commit; avisos legales en NOTICE. Copyright © Portun"
+          [ -z "$NOV" ] || notes="$NOV
+          $notes"
           shopt -s nullglob
           gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/portun-*.msi out/portun-*.apk out/portun-*.dmg out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 
@@ -83,6 +103,7 @@ jobs:
           VER: ${{ steps.files.outputs.ver }}
           TAG: ${{ steps.files.outputs.tag }}
           SHA: ${{ steps.run.outputs.sha }}
+          NOV: ${{ steps.nov.outputs.text }}
         run: |
           set -euo pipefail
           [ -n "$GITLAB_TOKEN" ] || { echo "Falta el secreto GITLAB_TOKEN (token del proyecto de GitLab con permiso api)"; exit 1; }
@@ -108,6 +129,8 @@ jobs:
             jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'
           done | jq -s .)
           desc="Portun $VER para Windows x64. Código fuente de esta versión: commit $SHA. Licencia AGPL-3.0; avisos legales en NOTICE. Huellas SHA-256 en SHA256SUMS.txt."
+          [ -z "$NOV" ] || desc="$NOV
+          $desc"
           body=$(jq -n --arg tag "$TAG" --arg ref "$SHA" --arg name "Portun $VER" --arg desc "$desc" --argjson links "$links"             '{tag_name: $tag, ref: $ref, name: $name, description: $desc, assets: {links: $links}}')
           curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" -d "$body" "$api/releases" > release.json
           echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"

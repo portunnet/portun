@@ -312,6 +312,26 @@ pub fn core_main() -> Option<CoreMainAction> {
                     platform::portun_show_notice(&text);
                 }
                 return None;
+            } else if args[0] == "--portun-session-ended" {
+                // Portun: aviso al terminar una sesión remota (lo lanza el servicio en la sesión del usuario)
+                let who = args.get(1).and_then(|a| crate::decode64(a).ok()).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+                let mins = args.get(2).and_then(|m| m.parse::<u64>().ok()).unwrap_or(1);
+                let es = {
+                    let l = config::LocalConfig::get_option("lang");
+                    l.is_empty() || l.starts_with("es")
+                };
+                let text = if es {
+                    format!("Terminó la sesión remota. Se conectó {who} durante {mins} min.")
+                } else {
+                    format!("The remote session has ended. {who} was connected for {mins} min.")
+                };
+                Toast::new(Toast::POWERSHELL_APP_ID)
+                    .title(&config::APP_NAME.read().unwrap())
+                    .text1(&text)
+                    .duration(Duration::Short)
+                    .show()
+                    .ok();
+                return None;
             } else if args[0] == "--portun-capture" {
                 // Portun: captura de pantalla para «Pedir ayuda», en la sesión del usuario
                 if let Some(out) = args.get(1) {

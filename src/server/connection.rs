@@ -209,6 +209,11 @@ const SWITCH_SIDES_UUID_TTL: Duration = Duration::from_secs(10);
 #[cfg(feature = "flutter")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 lazy_static::lazy_static! {
+    // Portun: inicio de cada sesión autorizada (por id de conexión), para el aviso al terminar.
+    static ref PORTUN_SESSION_START: Mutex<HashMap<i32, Instant>> = Default::default();
+}
+
+lazy_static::lazy_static! {
     static ref SWITCH_SIDES_UUID: Arc::<Mutex<HashMap<String, (Instant, uuid::Uuid)>>> = Default::default();
     static ref PENDING_SWITCH_SIDES_UUID: Arc::<Mutex<HashMap<String, (Instant, uuid::Uuid, bool)>>> = Default::default();
 }
@@ -2002,6 +2007,7 @@ impl Connection<'_> {
         self.lr.trusted_device_v2_token.clear();
         self.authorized = true;
         self.unauthorized_id = None;
+        PORTUN_SESSION_START.lock().unwrap().insert(self.inner.id(), Instant::now()); // Portun
         // One-time means gone once it has let a peer in, not once that peer
         // leaves. This session's later logins come in on the password the
         // session remembers, so they are not affected.
@@ -5587,6 +5593,27 @@ impl Connection<'_> {
         if self.authorized && Config::get_option("portun-rotate-password") == "Y" {
             hbb_common::password_security::update_temporary_password();
         }
+        // Portun: aviso en la sesión del usuario al terminar una sesión remota (quién se conectó y cuánto duró).
+        let portun_started = PORTUN_SESSION_START.lock().unwrap().remove(&self.inner.id());
+        #[cfg(windows)]
+        if let Some(started) = portun_started {
+            if self.authorized
+                && matches!(self.authed_conn_type(), Some(AuthConnType::Remote))
+                && Config::get_option("portun-session-end-notice") != "N"
+                && !raii::AuthedConnID::session_reconnected(self.inner.id(), &self.session_key())
+            {
+                let who = if self.lr.my_name.trim().is_empty() { self.lr.my_id.clone() } else { self.lr.my_name.clone() };
+                let who = crate::encode64(who.chars().take(80).collect::<String>());
+                let mins = ((started.elapsed().as_secs() + 30) / 60).max(1).to_string();
+                std::thread::spawn(move || {
+                    if let Err(e) = crate::platform::run_as_user(vec!["--portun-session-ended", &who, &mins]) {
+                        log::warn!("Portun: no se pudo mostrar el aviso de fin de sesión: {e}");
+                    }
+                });
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = portun_started;
         // Portun: además de cuando lo pide el técnico, si la estrategia de la consola lo impone.
         if lock
             && (self.lock_after_session_end

@@ -994,6 +994,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  // Portun: «Pedir ayuda» desde el menú de la bandeja (deja %TEMP%\\portun-pedir-ayuda)
+  bool _portunHelpOpen = false;
+  void _portunHelpFromTray() {
+    if (_portunHelpOpen) return;
+    final f = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}portun-pedir-ayuda');
+    if (!f.existsSync()) return;
+    try {
+      f.deleteSync();
+    } catch (_) {
+      return;
+    }
+    _portunHelpOpen = true;
+    windowManager.show();
+    windowManager.focus();
+    portunAskHelp(context).whenComplete(() => _portunHelpOpen = false);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1004,6 +1022,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         Timer.periodic(const Duration(hours: 12), (_) => _portunCheckUpdate());
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      _portunHelpFromTray(); // Portun
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;

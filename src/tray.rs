@@ -93,10 +93,17 @@ fn make_tray() -> hbb_common::ResultType<()> {
         None
     };
     let open_i = MenuItem::new(translate("Open".to_owned()), true, None);
+    // Portun: copiar el ID y pedir ayuda sin abrir la ventana (en español salvo otro idioma elegido)
+    let portun_menu_es = {
+        let l = hbb_common::config::LocalConfig::get_option("lang");
+        l.is_empty() || l.starts_with("es")
+    };
+    let copy_i = MenuItem::new(if portun_menu_es { "Copiar mi ID" } else { "Copy my ID" }, true, None);
+    let help_i = MenuItem::new(if portun_menu_es { "Pedir ayuda" } else { "Ask for help" }, true, None);
     if let Some(quit_i) = &quit_i {
-        tray_menu.append_items(&[&open_i, quit_i]).ok();
+        tray_menu.append_items(&[&open_i, &copy_i, &help_i, quit_i]).ok();
     } else {
-        tray_menu.append_items(&[&open_i]).ok();
+        tray_menu.append_items(&[&open_i, &copy_i, &help_i]).ok();
     }
     // Portun: conexión con el servidor (>0 conectado, 0 conectando, <0 sin conexión) y sesiones remotas abiertas.
     // En español salvo que el usuario haya elegido otro idioma (como portunT en la interfaz).
@@ -216,7 +223,13 @@ fn make_tray() -> hbb_common::ResultType<()> {
         }
 
         if let Ok(event) = menu_channel.try_recv() {
-            if let Some(quit_i) = &quit_i {
+            if event.id == copy_i.id() {
+                std::thread::spawn(move || portun_copy_id(portun_menu_es));
+            } else if event.id == help_i.id() {
+                // la ventana lo ve en menos de un segundo y abre «Pedir ayuda»
+                let _ = std::fs::write(std::env::temp_dir().join("portun-pedir-ayuda"), b"1");
+                open_func();
+            } else if let Some(quit_i) = &quit_i {
                 if event.id == quit_i.id() {
                     /* failed in windows, seems no permission to check system process
                     if !crate::check_process("--server", false) {
@@ -342,6 +355,46 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
         }
         hbb_common::sleep(1.).await;
     }
+}
+
+/// Portun: copia el ID de este equipo (sin espacios) y lo confirma con un aviso de Windows (con espacios, como en la ventana).
+fn portun_copy_id(es: bool) {
+    let id = crate::ipc::get_config("id")
+        .ok()
+        .flatten()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(hbb_common::config::Config::get_id);
+    let shown = if id.chars().all(|c| c.is_ascii_digit()) {
+        id.chars()
+            .collect::<Vec<_>>()
+            .chunks(3)
+            .map(|c| c.iter().collect::<String>())
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        id.clone()
+    };
+    let copied = arboard::Clipboard::new()
+        .and_then(|mut c| c.set_text(id.clone()))
+        .is_ok();
+    #[cfg(windows)]
+    {
+        use tauri_winrt_notification::{Duration, Toast};
+        let text = match (copied, es) {
+            (true, true) => format!("ID copiado: {shown}"),
+            (true, false) => format!("ID copied: {shown}"),
+            (false, true) => format!("Su ID es {shown} (no se pudo copiar)"),
+            (false, false) => format!("Your ID is {shown} (could not copy it)"),
+        };
+        Toast::new(Toast::POWERSHELL_APP_ID)
+            .title(&crate::get_app_name())
+            .text1(&text)
+            .duration(Duration::Short)
+            .show()
+            .ok();
+    }
+    #[cfg(not(windows))]
+    let _ = (copied, es, shown);
 }
 
 /// Portun: punto de color con borde blanco en la esquina inferior derecha del icono (RGBA sin premultiplicar).

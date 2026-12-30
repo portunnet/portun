@@ -1,0 +1,13 @@
+# Novedades de Portun
+
+Cada versión tiene su sección «## X.Y.Z» con líneas «- …». Al publicar, la sección de la versión
+se copia a la descripción y la consola la muestra junto a la versión recomendada.
+
+## 2.0.8
+- Menú del ícono de la bandeja: «Copiar mi ID» y «Pedir ayuda», sin abrir la ventana.
+- Al terminar una sesión remota, un aviso de Windows indica quién se conectó y cuánto duró.
+- La consola avisa si el servicio de Portun se reinicia muchas veces seguidas.
+
+## 2.0.7
+- El ícono de la bandeja muestra si el equipo está conectado al servidor (punto ámbar sin conexión).
+- Al pasar el mouse por el ícono se ven el estado y las sesiones remotas activas.
