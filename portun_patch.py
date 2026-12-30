@@ -44,6 +44,8 @@ Qué cambia:
      portun-<versión>-aarch64.dmg y portun-<versión>-x86_64.dmg (sin firma de Apple por ahora).
   63. Fase 9 (portun_fase9.py): aplicación de iOS (Portun, net.portun.ios) con su icono. La compilación deja un .ipa
      sin firmar como artefacto de prueba (no se publica hasta tener la cuenta de Apple Developer).
+  64. Fase 10 (portun_fase10.py): sincronización con lo que se cambió directo en el repositorio
+     (CI de macOS/iOS, publicar versión, instalador que espera, registros a pedido, pantalla principal 2.0.5).
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -1186,4 +1188,6 @@ Componentes de terceros incluidos (copias en terceros/, detalle en terceros/LEEM
 - TempTopMostWindow (WindowInjection.dll, modo privacidad). Copyright © 2022 fufesou. Licencia MIT
   (terceros/TempTopMostWindow/LICENSE). Modificado: nombre de la ventana.
 ''')
+# Fase 10 (sincronización con los cambios hechos directo en el repositorio): en portun_fase10.py.
+exec((Path(__file__).resolve().parent / 'portun_fase10.py').read_text(encoding='utf-8'))
 print('listo')
