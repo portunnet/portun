@@ -113,7 +113,24 @@ pub fn collect_inventory() -> Value {
     let software = installed_software();
     let updates = pending_updates();
     let av = security_antivirus();
-    json!({ "software": software, "updates": updates, "av": av })
+    let ui = window_files_missing();
+    json!({ "software": software, "updates": updates, "av": av, "ui": ui })
+}
+
+/// Portun: archivos sin los que la ventana no abre, que faltan junto al programa instalado (un antivirus los puso en
+/// cuarentena o la actualización no pudo copiarlos). None si no se pudo saber dónde está instalado.
+fn window_files_missing() -> Option<Vec<String>> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if !dir.join("libportun.dll").exists() {
+        return None; // no es la carpeta del programa instalado
+    }
+    Some(
+        ["data\\app.so", "data\\icudtl.dat", "flutter_windows.dll"]
+            .into_iter()
+            .filter(|f| !dir.join(f).exists())
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// Portun: antivirus registrados en el Centro de seguridad de Windows (cualquier marca, Defender incluido). En Windows
