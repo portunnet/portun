@@ -52,6 +52,7 @@ Qué cambia:
   70. Fase 12: novedades de NOVEDADES.md en la descripción de la versión publicada
   71. Fase 13 (portun_fase13.py): el inventario informa todos los antivirus del Centro de seguridad de Windows
   72-75. Fase 14 (portun_fase14.py): franja de sesión activa, estado en la tarjeta del ID, opciones avanzadas y modo oscuro
+  76-78. Fase 15 (portun_fase15.py): actualización que reintenta data\\app.so, registra lo que falte y reabre la bandeja
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -1204,4 +1205,7 @@ exec((Path(__file__).resolve().parent / 'portun_fase12.py').read_text(encoding='
 exec((Path(__file__).resolve().parent / 'portun_fase13.py').read_text(encoding='utf-8'))
 # Fase 14 (2.0.10, mejoras visuales de la ventana de Windows): en portun_fase14.py.
 exec((Path(__file__).resolve().parent / 'portun_fase14.py').read_text(encoding='utf-8'))
+
+# Fase 15 (2.0.11, actualización sin ventana rota ni bandeja perdida): en portun_fase15.py.
+exec((Path(__file__).resolve().parent / 'portun_fase15.py').read_text(encoding='utf-8'))
 print('listo')

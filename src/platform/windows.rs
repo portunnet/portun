@@ -1525,9 +1525,13 @@ pub fn copy_raw_cmd(src_raw: &str, _raw: &str, _path: &str) -> ResultType<String
 
 pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> {
     let main_exe = copy_raw_cmd(src_exe, exe, path)?;
+    // Portun: XCOPY /C sigue aunque un archivo no se pueda copiar (un antivirus analizándolo, un proceso que
+    // aún lo tiene abierto). Sin data\app.so la ventana se cierra al abrirla, así que se reintenta una vez.
     Ok(format!(
         "
         {main_exe}
+        if not exist \"{path}\\data\\app.so\" ping -n 6 127.0.0.1 >nul
+        if not exist \"{path}\\data\\app.so\" {main_exe}
         copy /Y \"{ORIGIN_PROCESS_EXE}\" \"{path}\\{broker_exe}\"
         if exist \"{path}\\librustdesk.dll\" del /F /Q \"{path}\\librustdesk.dll\"
         if exist \"{path}\\RuntimeBroker_rustdesk.exe\" del /F /Q \"{path}\\RuntimeBroker_rustdesk.exe\"
@@ -3745,6 +3749,20 @@ taskkill /F /IM {app_name}.exe{filter}
         b: true,
         f: Box::new(move || {
             let is_root = is_root();
+            // Portun: sin wmic la búsqueda por línea de comando vuelve vacía aunque la bandeja estuviera abierta,
+            // y el usuario se quedaba sin ícono hasta volver a iniciar sesión. taskkill ya cerró todas las
+            // instancias, así que abrirla en la sesión activa no la duplica.
+            let tray_sessions = if tray_sessions.is_empty() && is_root {
+                let s = get_current_session_id(false);
+                if s != 0 && s != u32::MAX {
+                    log::info!("No tray process found, restoring it in the active session {}", s);
+                    vec![s]
+                } else {
+                    tray_sessions.clone()
+                }
+            } else {
+                tray_sessions.clone()
+            };
             if tray_sessions.is_empty() {
                 log::info!("No tray process found.");
             } else {
@@ -3801,6 +3819,14 @@ taskkill /F /IM {app_name}.exe{filter}
     run_cmds(cmds, debug, "update")?;
 
     std::thread::sleep(std::time::Duration::from_millis(2000));
+    // Portun: el servicio funciona sin estos archivos, pero la ventana no abre; que quede en el registro.
+    let portun_missing: Vec<&str> = ["data\\app.so", "data\\icudtl.dat", "flutter_windows.dll"]
+        .into_iter()
+        .filter(|f| !std::path::Path::new(&path).join(f).exists())
+        .collect();
+    if !portun_missing.is_empty() {
+        log::error!("Update incomplete, missing files: {:?}", portun_missing);
+    }
     log::info!("Update completed.");
 
     Ok(())
