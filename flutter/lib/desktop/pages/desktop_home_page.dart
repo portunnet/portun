@@ -219,12 +219,63 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         border: Border.all(color: line),
       ),
       child: Column(children: [
+        _portunStatusPill(context),
         buildIDBoard(context),
         Divider(height: 1, indent: 14, endIndent: 14, color: line),
         buildPasswordBoard(context),
         _portunE2E(context),
       ]),
     );
+  }
+
+  /// Portun: estado del equipo arriba de la tarjeta del ID: sesión activa, listo, conectando o sin conexión.
+  Widget _portunStatusPill(BuildContext context) {
+    final dark = _isDark(context);
+    final stopped = Get.find<RxBool>(tag: 'stop-service');
+    return Obx(() {
+      final sessions = stateGlobal.videoConnCount.value;
+      final st = stateGlobal.svcStatus.value;
+      late final Color c;
+      late final String text;
+      if (sessions > 0) {
+        c = dark ? const Color(0xFFF97066) : const Color(0xFFB42318);
+        text = sessions == 1
+            ? _pt('Sesión remota activa', 'Remote session active')
+            : _pt('$sessions sesiones remotas activas', '$sessions remote sessions active');
+      } else if (stopped.value || st == SvcStatus.notReady) {
+        c = dark ? const Color(0xFFF97066) : const Color(0xFFB42318);
+        text = stopped.value
+            ? _pt('Servicio detenido', 'Service stopped')
+            : _pt('Sin conexión con el servidor', 'Not connected to the server');
+      } else if (st == SvcStatus.connecting) {
+        c = dark ? const Color(0xFFFDB022) : const Color(0xFF93370D);
+        text = _pt('Conectando…', 'Connecting…');
+      } else {
+        c = dark ? const Color(0xFF14B8A6) : const Color(0xFF0F766E);
+        text = _pt('Listo para recibir ayuda', 'Ready to receive support');
+      }
+      return Padding(
+        padding: const EdgeInsets.only(left: 14, right: 10, top: 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+                color: c.withOpacity(0.12), borderRadius: BorderRadius.circular(20)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.circle, size: 8, color: c),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c)),
+              ),
+            ]),
+          ),
+        ),
+      );
+    });
   }
 
   Widget _portunE2E(BuildContext context) {

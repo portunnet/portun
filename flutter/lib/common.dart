@@ -198,10 +198,10 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
   );
 
   static final dark = ColorThemeExtension(
-    border: Color(0xFF555555),
+    border: Color(0xFF2A313B), // Portun: bordes y resaltados en tonos obsidiana
     border2: Color(0xFFE5E5E5),
     border3: Colors.white24,
-    highlight: Color(0xFF3F3F3F),
+    highlight: Color(0xFF1F2630),
     drag_indicator: Colors.grey,
     shadow: Colors.grey,
     errorBannerBg: Color(0xFF470F2D),
@@ -581,9 +581,9 @@ class MyTheme {
     listTileTheme: listTileTheme,
     menuBarTheme: MenuBarThemeData(
         style: MenuStyle(
-            backgroundColor: MaterialStatePropertyAll(Color(0xFF121212)))),
+            backgroundColor: MaterialStatePropertyAll(Color(0xFF161B22)))), // Portun: obsidiana
     colorScheme: ColorScheme.dark(
-      primary: Colors.blue,
+      primary: Color(0xFFC8743A), // Portun: cobre claro (5,4:1 sobre obsidiana), no el azul genérico
       secondary: accent,
       background: Color(0xFF161B22),
     ),
@@ -1344,7 +1344,7 @@ Color? _msgboxColor(String type) {
   if (type.contains("error") || type == "re-input-password") {
     return Color(0xFFE04F5F);
   }
-  return Color(0xFF2C8CFF);
+  return MyTheme.accent; // Portun: avisos informativos en cobre
 }
 
 Widget msgboxIcon(String type) {

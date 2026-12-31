@@ -409,6 +409,9 @@ class _GeneralState extends State<_General> {
       isWeb ? RxBool(false) : Get.find<RxBool>(tag: 'stop-service');
   RxBool serviceBtnEnabled = true.obs;
   final GlobalKey _minToolbarOptionKey = GlobalKey();
+  // Portun: lo técnico (códec, audio, Wayland, atajos) queda oculto hasta pedirlo; se recuerda la elección.
+  bool _portunAdvanced =
+      bind.mainGetLocalOption(key: 'portun-settings-advanced') == 'Y';
 
   @override
   Widget build(BuildContext context) {
@@ -419,14 +422,35 @@ class _GeneralState extends State<_General> {
         if (!isWeb) service(),
         theme(),
         _Card(title: 'Language', children: [language()]),
-        if (!isWeb) hwcodec(),
-        if (!isWeb) audio(context),
         if (!isWeb) record(context),
-        if (!isWeb) WaylandCard(),
         other(),
-        if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        _portunAdvancedToggle(),
+        if (_portunAdvanced) ...[
+          if (!isWeb) hwcodec(),
+          if (!isWeb) audio(context),
+          if (!isWeb) WaylandCard(),
+          if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        ],
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
+  }
+
+  Widget _portunAdvancedToggle() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () async {
+          final v = !_portunAdvanced;
+          await bind.mainSetLocalOption(key: 'portun-settings-advanced', value: v ? 'Y' : '');
+          setState(() => _portunAdvanced = v);
+        },
+        icon: Icon(_portunAdvanced ? Icons.expand_less : Icons.expand_more, size: 18),
+        label: Text(_portunAdvanced
+            ? portunT('Ocultar opciones avanzadas', 'Hide advanced options')
+            : portunT('Opciones avanzadas (códec, audio, atajos de teclado)',
+                'Advanced options (codec, audio, keyboard shortcuts)')),
+      ),
+    ).marginOnly(left: _kCardLeftMargin, top: 6);
   }
 
   Widget keyboardShortcuts() {

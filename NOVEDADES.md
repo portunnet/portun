@@ -3,6 +3,12 @@
 Cada versión tiene su sección «## X.Y.Z» con líneas «- …». Al publicar, la sección de la versión
 se copia a la descripción y la consola la muestra junto a la versión recomendada.
 
+## 2.0.10
+- Ventana de la sesión: franja roja «Sesión remota activa» con el botón «Terminar».
+- Pantalla principal: el estado del equipo en la tarjeta del ID (listo, conectando, sin conexión o sesión activa).
+- Configuración más simple: las opciones técnicas quedan en «Opciones avanzadas».
+- Modo oscuro con los colores de Portun.
+
 ## 2.0.9
 - El inventario informa a la consola todos los antivirus del equipo (de cualquier marca, Defender incluido), para agregar las exclusiones antes de actualizar.
 

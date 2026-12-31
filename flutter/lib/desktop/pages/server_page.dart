@@ -462,6 +462,51 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // Portun: mientras la conexión está activa, una franja roja arriba deja claro que alguien está conectado
+    // y permite cortarla sin buscar el botón «Desconectar» al pie.
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (client.authorized && !client.disconnected) _portunLiveBar(),
+      _portunHeaderCard(),
+    ]);
+  }
+
+  Widget _portunLiveBar() {
+    final remote = client.type_() == ClientType.remote;
+    return Container(
+      margin: const EdgeInsets.only(left: 5, right: 5, top: 8),
+      padding: const EdgeInsets.only(left: 10, right: 4, top: 4, bottom: 4),
+      decoration: BoxDecoration(
+          color: const Color(0xFFB42318), // rojo; el texto blanco se lee con contraste AA (6,1:1)
+          borderRadius: BorderRadius.circular(8)),
+      child: Row(children: [
+        const Icon(Icons.fiber_manual_record, size: 12, color: Colors.white),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+              remote
+                  ? portunT('Sesión remota activa: pueden ver y controlar este equipo',
+                      'Remote session active: they can see and control this computer')
+                  : portunT('Conexión remota activa', 'Remote connection active'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+        TextButton(
+          onPressed: () => bind.cmCloseConnection(connId: client.id),
+          style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: Colors.white.withOpacity(0.16),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+          child: Text(portunT('Terminar', 'End'),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _portunHeaderCard() {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
