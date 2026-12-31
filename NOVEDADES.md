@@ -3,6 +3,10 @@
 Cada versión tiene su sección «## X.Y.Z» con líneas «- …». Al publicar, la sección de la versión
 se copia a la descripción y la consola la muestra junto a la versión recomendada.
 
+## 2.0.11
+- Actualización más segura: si un archivo de la ventana no se pudo copiar (por ejemplo, mientras el antivirus lo analiza), lo intenta de nuevo y, si aún falta, lo anota en el registro.
+- Después de actualizar, el ícono de la bandeja vuelve a aparecer solo, sin tener que iniciar sesión de nuevo.
+
 ## 2.0.10
 - Ventana de la sesión: franja roja «Sesión remota activa» con el botón «Terminar».
 - Pantalla principal: el estado del equipo en la tarjeta del ID (listo, conectando, sin conexión o sesión activa).
