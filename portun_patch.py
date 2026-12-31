@@ -49,6 +49,8 @@ Qué cambia:
   65. Fase 11 (portun_fase11.py): la bandeja de Windows muestra si el equipo está conectado al servidor
      (texto al pasar el mouse y punto ámbar sin conexión), además de las sesiones remotas activas.
   66-69. Fase 12 (portun_fase12.py): «Copiar mi ID» y «Pedir ayuda» en la bandeja, aviso al terminar una sesión remota, hora de arranque en el latido
+  70. Fase 12: novedades de NOVEDADES.md en la descripción de la versión publicada
+  71. Fase 13 (portun_fase13.py): el inventario informa todos los antivirus del Centro de seguridad de Windows
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -1197,4 +1199,6 @@ exec((Path(__file__).resolve().parent / 'portun_fase10.py').read_text(encoding='
 exec((Path(__file__).resolve().parent / 'portun_fase11.py').read_text(encoding='utf-8'))
 # Fase 12 (menú de la bandeja, aviso al terminar la sesión, arranque del servicio): en portun_fase12.py.
 exec((Path(__file__).resolve().parent / 'portun_fase12.py').read_text(encoding='utf-8'))
+# Fase 13 (inventario: todos los antivirus del Centro de seguridad de Windows): en portun_fase13.py.
+exec((Path(__file__).resolve().parent / 'portun_fase13.py').read_text(encoding='utf-8'))
 print('listo')

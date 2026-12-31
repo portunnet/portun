@@ -3,6 +3,9 @@
 Cada versión tiene su sección «## X.Y.Z» con líneas «- …». Al publicar, la sección de la versión
 se copia a la descripción y la consola la muestra junto a la versión recomendada.
 
+## 2.0.9
+- El inventario informa a la consola todos los antivirus del equipo (de cualquier marca, Defender incluido), para agregar las exclusiones antes de actualizar.
+
 ## 2.0.8
 - Menú del ícono de la bandeja: «Copiar mi ID» y «Pedir ayuda», sin abrir la ventana.
 - Al terminar una sesión remota, un aviso de Windows indica quién se conectó y cuánto duró.
