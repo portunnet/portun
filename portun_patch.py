@@ -41,7 +41,7 @@ Qué cambia:
   61. Fase 7 (portun_fase7.py): aplicación de Android (net.portun.app): textos, iconos y libportun.so. La compilación
      publica portun-<versión>-aarch64.apk y portun-<versión>-armv7.apk.
   62. Fase 8 (portun_fase8.py): aplicación de macOS (Portun.app, net.portun.mac) con su icono. La compilación publica
-     portun-<versión>-aarch64.dmg y portun-<versión>-x86_64.dmg (sin firma de Apple por ahora).
+     portun-<versión>-aarch64.dmg (sin firma de Apple por ahora; el de Intel se quitó en la fase 17).
   63. Fase 9 (portun_fase9.py): aplicación de iOS (Portun, net.portun.ios) con su icono. La compilación deja un .ipa
      sin firmar como artefacto de prueba (no se publica hasta tener la cuenta de Apple Developer).
   64. Fase 10 (portun_fase10.py): sincronización con lo que se cambió directo en el repositorio
@@ -1212,4 +1212,7 @@ exec((Path(__file__).resolve().parent / 'portun_fase15.py').read_text(encoding='
 
 # Fase 16 (2.0.12, alerta «Ventana» en la consola): en portun_fase16.py.
 exec((Path(__file__).resolve().parent / 'portun_fase16.py').read_text(encoding='utf-8'))
+
+# Fase 17 (2.0.12, sin el trabajo de macOS Intel): en portun_fase17.py.
+exec((Path(__file__).resolve().parent / 'portun_fase17.py').read_text(encoding='utf-8'))
 print('listo')
