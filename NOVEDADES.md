@@ -3,6 +3,10 @@
 Cada versión tiene su sección «## X.Y.Z» con líneas «- …». Al publicar, la sección de la versión
 se copia a la descripción y la consola la muestra junto a la versión recomendada.
 
+## 2.0.12
+- La consola avisa («Ventana») si a un equipo le falta cualquier archivo que la ventana de Portun necesita para abrir, incluidos los complementos, para repararlo a distancia antes de que el usuario lo note.
+- La actualización a distancia compara todos los archivos del programa y repone los que falten al terminar.
+
 ## 2.0.11
 - Actualización más segura: si un archivo de la ventana no se pudo copiar (por ejemplo, mientras el antivirus lo analiza), lo intenta de nuevo y, si aún falta, lo anota en el registro.
 - Después de actualizar, el ícono de la bandeja vuelve a aparecer solo, sin tener que iniciar sesión de nuevo.
