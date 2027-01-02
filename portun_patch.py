@@ -1215,4 +1215,7 @@ exec((Path(__file__).resolve().parent / 'portun_fase16.py').read_text(encoding='
 
 # Fase 17 (2.0.12, sin el trabajo de macOS Intel): en portun_fase17.py.
 exec((Path(__file__).resolve().parent / 'portun_fase17.py').read_text(encoding='utf-8'))
+
+# Fase 18 (aviso de publicación en GitHub, siempre): en portun_fase18.py.
+exec((Path(__file__).resolve().parent / 'portun_fase18.py').read_text(encoding='utf-8'))
 print('listo')

@@ -136,5 +136,6 @@ jobs:
           echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"
 
       - name: Aviso si GitHub no la publicó
-        if: steps.github.outcome == 'failure'
-        run: echo "::warning::La versión no se pudo publicar en GitHub (ver el paso «Publicar»); sí quedó en GitLab."
+        # always(): también cuando falla la publicación en GitLab (sin él, este aviso se saltaba).
+        if: always() && steps.github.outcome == 'failure'
+        run: echo "::warning::La versión no se pudo publicar en GitHub (el error está en el paso «Publicar», que sale en verde porque puede fallar sin detener la publicación en GitLab)."
